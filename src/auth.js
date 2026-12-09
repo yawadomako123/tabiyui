@@ -3,6 +3,7 @@
 // provider in the Supabase dashboard. No email/password sign-up exists.
 import { useEffect, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
+import { disablePush } from './push.js'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -30,7 +31,7 @@ export function devPreviewSignIn() {
 
 export async function signOut() {
   localStorage.removeItem(DEV_KEY)
-  if (supabase) await supabase.auth.signOut()
+  if (supabase) { await disablePush(); await supabase.auth.signOut() }
   window.dispatchEvent(new Event('tabiyui-auth'))
 }
 

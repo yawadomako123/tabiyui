@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Bell, BellRing, CheckCheck, UserPlus, MessageCircle, Check, X, Users, Plane, Phone, ShieldCheck, Send } from 'lucide-react'
+import { Bell, BellRing, CheckCheck, UserPlus, MessageCircle, Check, X, Users, Plane, Phone, ShieldCheck, Send, Share } from 'lucide-react'
 import { Avatar, Button, Empty, cn } from '../components/ui.jsx'
 import { useNav } from '../nav.js'
-import { useDb, myNotifications, markAllNotifsRead, markNotifRead } from '../store.js'
+import { useDb, myNotifications, markAllNotifsRead, markNotifRead, isRemote, toast } from '../store.js'
+import { pushSupport, pushActive, enablePush } from '../push.js'
 
 const ICONS = { request: Send, accepted: Check, declined: X, joined: Users, message: MessageCircle, follow: UserPlus, newTrip: Plane, call: Phone, verified: ShieldCheck }
 
@@ -20,6 +21,22 @@ export default function Notifications({ goRequests }) {
   const list = myNotifications(db)
   const unread = list.filter((n) => !n.read).length
   const [perm, setPerm] = useState(() => typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
+  const [busy, setBusy] = useState(false)
+  const [, rerender] = useState(0)
+  const support = pushSupport()
+  const remote = isRemote()
+
+  async function turnOn() {
+    setBusy(true)
+    try {
+      setPerm(remote ? await enablePush(db.meId) : await Notification.requestPermission())
+      if (remote && Notification.permission === 'granted') toast('Alerts are on for this phone', 'check')
+    } catch (e) {
+      console.error(e)
+      toast("Couldn't turn on alerts. Please try again.", 'x')
+    }
+    setBusy(false); rerender((x) => x + 1)
+  }
 
   function open(n) {
     markNotifRead(n.id)
@@ -39,14 +56,20 @@ export default function Notifications({ goRequests }) {
         {unread > 0 && <Button variant="outline" size="sm" onClick={markAllNotifsRead}><CheckCheck size={15} />Mark all read</Button>}
       </header>
 
-      {perm === 'default' && (
+      {support === 'needs-install' && (
         <div className="callout">
-          <BellRing size={16} />
-          <span>Get an alert on this device when someone wants to join your trip or messages the crew.</span>
-          <Button size="sm" onClick={async () => setPerm(await Notification.requestPermission())}>Turn on</Button>
+          <Share size={16} />
+          <span>To get alerts on iPhone, tap <b>Share</b> then <b>Add to Home Screen</b>, and open Tabiyui from there.</span>
         </div>
       )}
-      {perm === 'denied' && <p className="muted small">Device alerts are blocked. You can turn them on in your browser's site settings.</p>}
+      {support === 'ready' && perm !== 'denied' && !(perm === 'granted' && (pushActive() || remote === false)) && (
+        <div className="callout">
+          <BellRing size={16} />
+          <span>Get an alert on this phone, even when Tabiyui is closed, when someone messages your crew, calls, or wants to join your trip.</span>
+          <Button size="sm" disabled={busy} onClick={turnOn}>{busy ? 'Turning on…' : 'Turn on'}</Button>
+        </div>
+      )}
+      {perm === 'denied' && <p className="muted small">Alerts are blocked for Tabiyui. You can allow them in your browser's or phone's settings for this site.</p>}
 
       {list.length ? (
         <div className="card notif-list">

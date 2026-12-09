@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Compass, Luggage, Plus, MessageCircle, User, Sun, Moon, Loader2, Users as UsersIcon, Bell,
   Send, Check, Users, X, Rocket, Trash2, Info, ShieldCheck, Link2,
 } from 'lucide-react'
 import { APP_NAME } from './config.js'
 import { useAuth } from './auth.js'
-import { NavContext, captureInvite, peekInvite, clearInvite } from './nav.js'
+import { NavContext, captureInvite, peekInvite, clearInvite, readLink } from './nav.js'
 import { useDb, useToasts, attachSession, detachSession, sessionReady, retrySession, pendingCount, unreadTotal, unreadNotifs, verificationOf } from './store.js'
 import { Avatar, Logo, Button, cn } from './components/ui.jsx'
 import TripSheet from './components/TripSheet.jsx'
@@ -100,6 +100,10 @@ function Shell({ authUser, theme, toggleTheme }) {
   const alerts = unreadNotifs(db)
 
   const go = (t) => { setTab(t); setReview(null); if (t !== 'chats') setChatId(null) }
+  const goRequests = () => {
+    const t = Object.values(db.trips).find((x) => x.ownerId === db.meId && Object.values(db.requests).some((r) => r.tripId === x.id && r.status === 'pending'))
+    setTab('trips'); setReview(t?.id || null)
+  }
   const nav = useMemo(() => ({
     go,
     openChat: (id, which = 'chat') => { setSheetTrip(null); setAlbum(null); setChatId(id); setRoomTab(which); setTab('chats') },
@@ -116,13 +120,27 @@ function Shell({ authUser, theme, toggleTheme }) {
   // Each screen starts at the top.
   useEffect(() => { document.querySelector('.main')?.scrollTo(0, 0); window.scrollTo(0, 0) }, [tab, viewUser])
 
-  // Open a trip or profile someone was invited to.
+  // Open a trip or profile someone was invited to, or what a tapped push notification points at.
+  function openLink(link) {
+    if (link.chat) return db.trips[link.chat]?.members.includes(db.meId) ? nav.openChat(link.chat) : nav.openTrip(link.chat)
+    if (link.trip) return nav.openTrip(link.trip)
+    if (link.user) return nav.openUser(link.user)
+    if (link.go === 'requests') return goRequests()
+    if (link.go === 'alerts') return go('alerts')
+  }
+  const openLinkRef = useRef(openLink)
+  openLinkRef.current = openLink
   useEffect(() => {
     const inv = peekInvite()
-    if (!inv) return
-    clearInvite()
-    if (inv.trip) nav.openTrip(inv.trip)
-    else if (inv.user) nav.openUser(inv.user)
+    if (inv) { clearInvite(); openLinkRef.current(inv) }
+    // A notification was tapped while the app was already open.
+    const onMessage = (e) => {
+      if (e.data?.type !== 'open') return
+      const link = readLink(new URL(e.data.url).search)
+      if (link) openLinkRef.current(link)
+    }
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
   }, [])
 
   const items = [
@@ -176,7 +194,7 @@ function Shell({ authUser, theme, toggleTheme }) {
           {tab === 'trips' && <MyTrips key={review || 'trips'} initialReview={review} openChat={nav.openChat} goDiscover={() => go('discover')} goPost={() => go('post')} />}
           {tab === 'chats' && <Chats chatId={chatId} setChatId={(id) => { setChatId(id); setRoomTab('chat') }} roomTab={roomTab} goDiscover={() => go('discover')} />}
           {tab === 'profile' && <Profile authUser={authUser} />}
-          {tab === 'alerts' && <Notifications goRequests={() => { const t = Object.values(db.trips).find((x) => x.ownerId === db.meId && Object.values(db.requests).some((r) => r.tripId === x.id && r.status === 'pending')); setTab('trips'); setReview(t?.id || null) }} />}
+          {tab === 'alerts' && <Notifications goRequests={goRequests} />}
           {tab === 'user' && viewUser && <UserProfile key={viewUser} userId={viewUser} back={() => go(prevTab)} />}
         </main>
 

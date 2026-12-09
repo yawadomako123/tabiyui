@@ -92,9 +92,18 @@ servers built in; strict networks (some mobile carriers, offices) also need a TU
 `VITE_TURN_URLS`, `VITE_TURN_USERNAME` and `VITE_TURN_CREDENTIAL` in Vercel (for example from Metered or
 Cloudflare) and redeploy.
 
+### Push notifications
+Alerts reach phones even when Tabiyui is closed. People turn them on in **Notifications → Turn on**
+(on iPhone, Tabiyui must first be added to the Home Screen; iOS 16.4 or later).
+- New rows in `notifications` and `messages` fire database triggers (`supabase/schema.sql`) that call the
+  `push` Edge Function (`supabase/functions/push`), which sends to every phone saved in `push_subscriptions`.
+- Pushed: chat messages (to the crew), incoming calls, join requests, accepted/declined, new followers,
+  new trips from people you follow, verification results. Blocked people's messages are not pushed.
+- Setup: Edge Functions → Secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`; Vercel:
+  `VITE_VAPID_PUBLIC_KEY` (same public key). Make a key pair with `npx web-push generate-vapid-keys`.
+  Keep "Verify JWT" on for the function; the triggers send the public anon key.
+
 ### Not built yet
-- **Push notifications while the app is closed:** need VAPID keys and a small server function.
-  In-app and background-tab notifications work now.
 - **Automatic ID checks:** a KYC provider (Smile ID, Persona, Veriff; paid) can replace manual review.
 
 ## Code map

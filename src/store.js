@@ -3,6 +3,7 @@
 // other people's changes arrive live. Local preview (npm run dev without signing in): everything
 // lives in localStorage with demo travelers that react to what you do.
 import { useSyncExternalStore } from 'react'
+import { resumePush, pushActive } from './push.js'
 import { seedDb, NEW_TRIP_IDEAS } from './seed.js'
 import { loadAll, loadTripMessages, syncOut, subscribe, reviewRemote, setErrorHandler,
   toUser, toTrip, toRequest, toMessage, toNotification, toVerification } from './sync.js'
@@ -72,6 +73,7 @@ async function startRemote(authUser) {
     shadow = { ...emptyDb(), ...data, meId: authUser.id, ready: true }
     db = { ...shadow }
     unsubscribe = subscribe(authUser.id, applyRemote)
+    resumePush(authUser.id)
   } catch (e) {
     console.error(e)
     db = { ...db, ready: true, loadError: true }
@@ -312,10 +314,10 @@ function notify(userId, n) {
 }
 
 // Shows a phone/desktop notification when the app is in the background and alerts are on.
-// (Alerts while the app is fully closed need push keys and a server, which come with Supabase.)
+// When this device has push turned on, the server sends those alerts instead (also when the app is closed).
 function systemAlert(body) {
   try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return
+    if (pushActive() || typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return
     if (navigator.serviceWorker?.controller) navigator.serviceWorker.ready.then((r) => r.showNotification(APP_NAME, { body, icon: '/icon.svg' }))
     else new Notification(APP_NAME, { body, icon: '/icon.svg' })
   } catch {}

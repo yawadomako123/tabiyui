@@ -18,11 +18,16 @@ export async function shareLink({ title, text, url }) {
 
 // Invite links survive the Google sign-in redirect by waiting in sessionStorage.
 const PENDING = 'tabiyui-pending-link'
+// Also used for links from push notifications: ?chat=<tripId> and ?go=requests|alerts.
+export function readLink(search) {
+  const p = new URLSearchParams(search)
+  const link = { trip: p.get('trip'), user: p.get('u'), chat: p.get('chat'), go: p.get('go') }
+  return Object.values(link).some(Boolean) ? link : null
+}
 export function captureInvite() {
-  const p = new URLSearchParams(location.search)
-  const trip = p.get('trip'), user = p.get('u')
-  if (trip || user) {
-    sessionStorage.setItem(PENDING, JSON.stringify({ trip, user }))
+  const link = readLink(location.search)
+  if (link) {
+    sessionStorage.setItem(PENDING, JSON.stringify(link))
     history.replaceState(null, '', location.pathname)
   }
 }

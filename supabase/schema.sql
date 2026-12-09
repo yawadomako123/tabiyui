@@ -253,3 +253,51 @@ create policy "verification upload own folder" on storage.objects for insert to 
   with check (bucket_id = 'verification' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "verification read own" on storage.objects for select to authenticated
   using (bucket_id = 'verification' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- ---------- push notifications ----------
+-- One row per phone/browser that turned alerts on. Only the owner can see or change theirs;
+-- the push server function reads them with the service role.
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  user_agent text,
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists push_own on public.push_subscriptions;
+create policy push_own on public.push_subscriptions for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+-- ---------- push: once-only log and triggers (project URL is specific to this project) ----------
+-- Each notification/message is pushed at most once. Only the push function (service role) uses this.
+create table if not exists public.push_log (
+  key text primary key,
+  at timestamptz not null default now()
+);
+alter table public.push_log enable row level security;
+
+-- Tell the push function about new rows. pg_net sends the request after the insert commits,
+-- without slowing down the insert.
+create extension if not exists pg_net with schema extensions;
+create or replace function public.notify_push() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform net.http_post(
+    url := 'https://gnzlpafdauqpofxgniow.supabase.co/functions/v1/push',
+    body := jsonb_build_object('table', tg_table_name, 'id', new.id),
+    -- The project's public anon key (the same one in the web app); it only gets past the gateway.
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImduemxwYWZkYXVxcG9meGduaW93Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NzI3OTAsImV4cCI6MjExMjM0ODc5MH0.wP3kKhAq8DtBdlq6nsvCxWL6cQ2gn8MIthA7OM5sKB4')
+  );
+  return new;
+end $$;
+revoke all on function public.notify_push() from public, anon, authenticated;
+drop trigger if exists push_on_notification on public.notifications;
+create trigger push_on_notification after insert on public.notifications for each row execute function public.notify_push();
+drop trigger if exists push_on_message on public.messages;
+create trigger push_on_message after insert on public.messages for each row execute function public.notify_push();
+-- Old log entries are no use after a few minutes; clear them now and then.
+delete from public.push_log where at < now() - interval '1 day';
