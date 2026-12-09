@@ -1,0 +1,210 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Compass, Luggage, Plus, MessageCircle, User, Sun, Moon, Loader2, Users as UsersIcon, Bell,
+  Send, Check, Users, X, Rocket, Trash2, Info, ShieldCheck, Link2,
+} from 'lucide-react'
+import { APP_NAME } from './config.js'
+import { useAuth } from './auth.js'
+import { NavContext, captureInvite, peekInvite, clearInvite } from './nav.js'
+import { useDb, useToasts, attachSession, detachSession, sessionReady, retrySession, pendingCount, unreadTotal, unreadNotifs, verificationOf } from './store.js'
+import { Avatar, Logo, Button, cn } from './components/ui.jsx'
+import TripSheet from './components/TripSheet.jsx'
+import AlbumModal from './components/Album.jsx'
+import CallScreen from './components/CallScreen.jsx'
+import SignIn from './screens/SignIn.jsx'
+import ProfileForm from './screens/ProfileForm.jsx'
+import Verify from './screens/Verify.jsx'
+import Discover from './screens/Discover.jsx'
+import Travelers from './screens/Travelers.jsx'
+import PostTrip from './screens/PostTrip.jsx'
+import MyTrips from './screens/MyTrips.jsx'
+import Chats from './screens/Chats.jsx'
+import Profile from './screens/Profile.jsx'
+import UserProfile from './screens/UserProfile.jsx'
+import Notifications from './screens/Notifications.jsx'
+
+const TOAST_ICONS = { send: Send, check: Check, users: Users, x: X, rocket: Rocket, trash: Trash2, info: Info, message: MessageCircle, shield: ShieldCheck, link: Link2, bell: Bell }
+
+// Invite links (?trip=… or ?u=…) are remembered before anything else runs.
+captureInvite()
+
+function useTheme() {
+  const [theme, setTheme] = useState(() => localStorage.getItem('tabiyui-theme')
+    || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('tabiyui-theme', theme)
+  }, [theme])
+  return [theme, () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))]
+}
+
+export default function App() {
+  const { loading, user: authUser } = useAuth()
+  const db = useDb()
+  const [theme, toggleTheme] = useTheme()
+
+  useEffect(() => {
+    if (!loading && !authUser && db.meId) detachSession()
+    if (authUser && db.meId !== authUser.id && (authUser.remote || !db.users[db.meId]?.isBot)) attachSession(authUser)
+  }, [loading, authUser?.id])
+
+  if (loading) return <div className="center-screen"><Loader2 className="spin" /></div>
+  if (!authUser) return <><SignIn invite={peekInvite()} /><Toasts /></>
+  // Wait for the signed-in person's data to load.
+  if (db.loadError) {
+    return (
+      <div className="center-screen stack-center">
+        <p className="muted">Couldn't reach {APP_NAME}. Check your connection.</p>
+        <Button onClick={() => retrySession(authUser)}>Try again</Button>
+      </div>
+    )
+  }
+  if (!sessionReady(authUser, db)) return <div className="center-screen"><Loader2 className="spin" /></div>
+
+  const meUser = db.users[db.meId]
+  const needsProfile = !meUser || !meUser.age || !meUser.vibes?.length || !meUser.gender
+  if (needsProfile) {
+    return (
+      <div className="onboarding">
+        <div className="onboarding-brand"><Logo size={32} /><span>{APP_NAME}</span></div>
+        <ProfileForm welcome initial={{ name: authUser.name, photo: authUser.photo, ...(meUser || {}) }} />
+      </div>
+    )
+  }
+  // Nobody gets in before their identity check is approved.
+  if (!meUser.isBot && verificationOf(meUser.id, db).status !== 'approved') {
+    return (
+      <div className="onboarding">
+        <div className="onboarding-brand"><Logo size={32} /><span>{APP_NAME}</span></div>
+        <Verify />
+        <Toasts />
+      </div>
+    )
+  }
+  return <Shell authUser={authUser} theme={theme} toggleTheme={toggleTheme} />
+}
+
+function Shell({ authUser, theme, toggleTheme }) {
+  const db = useDb()
+  const [tab, setTab] = useState('discover')
+  const [chatId, setChatId] = useState(null)
+  const [roomTab, setRoomTab] = useState('chat')
+  const [viewUser, setViewUser] = useState(null)
+  const [prevTab, setPrevTab] = useState('discover')
+  const [sheetTrip, setSheetTrip] = useState(null)
+  const [album, setAlbum] = useState(null)
+  const [review, setReview] = useState(null)
+  const meUser = db.users[db.meId]
+  const pending = pendingCount(db)
+  const unread = unreadTotal(db)
+  const alerts = unreadNotifs(db)
+
+  const go = (t) => { setTab(t); setReview(null); if (t !== 'chats') setChatId(null) }
+  const nav = useMemo(() => ({
+    go,
+    openChat: (id, which = 'chat') => { setSheetTrip(null); setAlbum(null); setChatId(id); setRoomTab(which); setTab('chats') },
+    openTrip: (id) => setSheetTrip(id),
+    openUser: (id) => {
+      setSheetTrip(null); setAlbum(null)
+      if (id === db.meId) return go('profile')
+      setTab((t) => { if (t !== 'user') setPrevTab(t); return 'user' })
+      setViewUser(id)
+    },
+    openAlbum: (id) => { setSheetTrip(null); setAlbum(id) },
+  }), [db.meId])
+
+  // Each screen starts at the top.
+  useEffect(() => { document.querySelector('.main')?.scrollTo(0, 0); window.scrollTo(0, 0) }, [tab, viewUser])
+
+  // Open a trip or profile someone was invited to.
+  useEffect(() => {
+    const inv = peekInvite()
+    if (!inv) return
+    clearInvite()
+    if (inv.trip) nav.openTrip(inv.trip)
+    else if (inv.user) nav.openUser(inv.user)
+  }, [])
+
+  const items = [
+    { id: 'discover', label: 'Discover', icon: Compass },
+    { id: 'travelers', label: 'Travelers', icon: UsersIcon },
+    { id: 'post', label: 'Post a trip', short: 'Post', icon: Plus, primary: true },
+    { id: 'trips', label: 'My trips', short: 'Trips', icon: Luggage, badge: pending },
+    { id: 'chats', label: 'Chats', icon: MessageCircle, badge: unread },
+  ]
+
+  return (
+    <NavContext.Provider value={nav}>
+      <div className={cn('shell', tab === 'chats' && chatId && 'in-room')}>
+        <aside className="sidebar">
+          <div className="brand"><Logo size={30} /><span>{APP_NAME}</span></div>
+          <nav className="side-nav">
+            {items.map((n) => (
+              <button key={n.id} className={cn('side-item', tab === n.id && 'on', n.primary && 'side-primary')} onClick={() => go(n.id)}>
+                <n.icon size={18} />{n.label}
+                {n.badge > 0 && <span className="dot-count">{n.badge}</span>}
+              </button>
+            ))}
+            <button className={cn('side-item', tab === 'alerts' && 'on')} onClick={() => go('alerts')}>
+              <Bell size={18} />Notifications{alerts > 0 && <span className="dot-count">{alerts}</span>}
+            </button>
+          </nav>
+          <div className="side-foot">
+            <button className="side-item" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
+            <button className={cn('side-user', tab === 'profile' && 'on')} onClick={() => go('profile')}>
+              <Avatar user={meUser} size={32} />
+              <span className="min0"><span className="strong ellipsis">{meUser.name}</span><span className="muted xsmall ellipsis">{authUser.email}</span></span>
+            </button>
+          </div>
+        </aside>
+
+        <header className="topbar">
+          <div className="brand"><Logo size={28} /><span>{APP_NAME}</span></div>
+          <div className="topbar-actions">
+            <button className="icon-btn" onClick={() => go('alerts')} aria-label={`Notifications${alerts ? `, ${alerts} new` : ''}`}>
+              <Bell size={18} />{alerts > 0 && <span className="dot-count top-dot">{alerts}</span>}
+            </button>
+            <button className="icon-btn" onClick={toggleTheme} aria-label="Toggle theme">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
+            <button className="avatar-btn" onClick={() => go('profile')} aria-label="Your profile"><Avatar user={meUser} size={30} /></button>
+          </div>
+        </header>
+
+        <main className={cn('main', tab === 'chats' && 'main-flush')}>
+          {tab === 'discover' && <Discover goPost={() => go('post')} goProfile={() => go('profile')} />}
+          {tab === 'travelers' && <Travelers />}
+          {tab === 'post' && <PostTrip onPosted={() => go('trips')} />}
+          {tab === 'trips' && <MyTrips key={review || 'trips'} initialReview={review} openChat={nav.openChat} goDiscover={() => go('discover')} goPost={() => go('post')} />}
+          {tab === 'chats' && <Chats chatId={chatId} setChatId={(id) => { setChatId(id); setRoomTab('chat') }} roomTab={roomTab} goDiscover={() => go('discover')} />}
+          {tab === 'profile' && <Profile authUser={authUser} />}
+          {tab === 'alerts' && <Notifications goRequests={() => { const t = Object.values(db.trips).find((x) => x.ownerId === db.meId && Object.values(db.requests).some((r) => r.tripId === x.id && r.status === 'pending')); setTab('trips'); setReview(t?.id || null) }} />}
+          {tab === 'user' && viewUser && <UserProfile key={viewUser} userId={viewUser} back={() => go(prevTab)} />}
+        </main>
+
+        <nav className="bottom-nav">
+          {items.map((n) => (
+            <button key={n.id} className={cn('bn-item', tab === n.id && 'on', n.primary && 'bn-primary')} onClick={() => go(n.id)} aria-label={n.label}>
+              <span className="bn-icon"><n.icon size={n.primary ? 22 : 20} />{n.badge > 0 && <span className="dot-count">{n.badge}</span>}</span>
+              {!n.primary && <span className="bn-label">{n.short || n.label}</span>}
+            </button>
+          ))}
+        </nav>
+        {sheetTrip && <TripSheet tripId={sheetTrip} onClose={() => setSheetTrip(null)} />}
+        {album && <AlbumModal tripId={album} onClose={() => setAlbum(null)} />}
+        <CallScreen />
+        <Toasts />
+      </div>
+    </NavContext.Provider>
+  )
+}
+
+function Toasts() {
+  const toasts = useToasts()
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map((t) => {
+        const Icon = TOAST_ICONS[t.icon] || Info
+        return <div key={t.id} className="toast"><span className="toast-icon"><Icon size={15} /></span>{t.text}</div>
+      })}
+    </div>
+  )
+}

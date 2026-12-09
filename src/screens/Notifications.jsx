@@ -1,0 +1,74 @@
+import { useState } from 'react'
+import { Bell, BellRing, CheckCheck, UserPlus, MessageCircle, Check, X, Users, Plane, Phone, ShieldCheck, Send } from 'lucide-react'
+import { Avatar, Button, Empty, cn } from '../components/ui.jsx'
+import { useNav } from '../nav.js'
+import { useDb, myNotifications, markAllNotifsRead, markNotifRead } from '../store.js'
+
+const ICONS = { request: Send, accepted: Check, declined: X, joined: Users, message: MessageCircle, follow: UserPlus, newTrip: Plane, call: Phone, verified: ShieldCheck }
+
+function ago(t) {
+  const s = Math.round((Date.now() - t) / 1000)
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
+  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+export default function Notifications({ goRequests }) {
+  const db = useDb()
+  const nav = useNav()
+  const list = myNotifications(db)
+  const unread = list.filter((n) => !n.read).length
+  const [perm, setPerm] = useState(() => typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
+
+  function open(n) {
+    markNotifRead(n.id)
+    if (n.type === 'request') return goRequests()
+    if (['message', 'joined', 'accepted', 'call'].includes(n.type) && db.trips[n.tripId]?.members.includes(db.meId)) return nav.openChat(n.tripId)
+    if (n.tripId && db.trips[n.tripId]) return nav.openTrip(n.tripId)
+    if (n.type === 'follow' && n.fromId) return nav.openUser(n.fromId)
+  }
+
+  return (
+    <div className="page page-narrow">
+      <header className="page-head row-head">
+        <div>
+          <h1>Notifications</h1>
+          <p className="muted">{unread ? `${unread} new` : "You're all caught up"}</p>
+        </div>
+        {unread > 0 && <Button variant="outline" size="sm" onClick={markAllNotifsRead}><CheckCheck size={15} />Mark all read</Button>}
+      </header>
+
+      {perm === 'default' && (
+        <div className="callout">
+          <BellRing size={16} />
+          <span>Get an alert on this device when someone wants to join your trip or messages the crew.</span>
+          <Button size="sm" onClick={async () => setPerm(await Notification.requestPermission())}>Turn on</Button>
+        </div>
+      )}
+      {perm === 'denied' && <p className="muted small">Device alerts are blocked. You can turn them on in your browser's site settings.</p>}
+
+      {list.length ? (
+        <div className="card notif-list">
+          {list.map((n) => {
+            const Icon = ICONS[n.type] || Bell
+            const who = db.users[n.fromId]
+            return (
+              <button key={n.id} className={cn('notif', !n.read && 'unread')} onClick={() => open(n)}>
+                <span className="notif-avatar">
+                  {who ? <Avatar user={who} size={40} /> : <span className="tp-icon"><Icon size={18} /></span>}
+                  {who && <span className="notif-badge"><Icon size={11} /></span>}
+                </span>
+                <span className="grow min0">
+                  <span className="notif-text">{n.text}</span>
+                  <span className="muted xsmall">{ago(n.createdAt)}</span>
+                </span>
+                {!n.read && <span className="notif-dot" aria-label="Unread" />}
+              </button>
+            )
+          })}
+        </div>
+      ) : <Empty icon={Bell} title="No notifications yet" text="Join requests, crew updates, messages and new trips from people you follow show up here." />}
+    </div>
+  )
+}
