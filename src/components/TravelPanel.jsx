@@ -5,6 +5,7 @@ import { nearestAirport } from '../airports.js'
 import { flightLinks, stayLinks, activityLinks, hasAffiliate } from '../links.js'
 import { setTravel, shareToChat, canChat, fmtArrive, toast } from '../store.js'
 import { fmtDates } from './bits.jsx'
+import { CrewVisas } from './Visa.jsx'
 
 // Group the crew by the airport they'd fly out of (or their city if we don't know one).
 function departureGroups(trip, users, meId) {
@@ -58,6 +59,7 @@ export default function TravelPanel({ trip, db }) {
 
   return (
     <div className="travel">
+      <CrewVisas trip={trip} db={db} />
       <section className="tp-section">
         <div className="tp-head">
           <span className="tp-icon"><Plane size={16} /></span>

@@ -1,7 +1,7 @@
 // Shared pieces used across screens: dialogs, verified badge, follow button, report/block menu, photo viewer.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, BadgeCheck, MoreHorizontal, Flag as FlagIcon, Ban, UserPlus, UserCheck, ChevronLeft, ChevronRight, Share2 } from 'lucide-react'
+import { X, BadgeCheck, MoreHorizontal, Flag as FlagIcon, Ban, UserPlus, UserCheck, ChevronLeft, ChevronRight, Share2, Play, Pause } from 'lucide-react'
 import { Avatar, Button, Field, cn } from './ui.jsx'
 import { REPORT_REASONS } from '../config.js'
 import { useMedia } from '../media.js'
@@ -71,9 +71,16 @@ export function MediaImg({ src, mediaId, alt = '', className, ...props }) {
 }
 
 // Full-screen photo viewer with arrows and keyboard navigation.
-export function Lightbox({ photos, index, onClose, users }) {
+// autoplay: the "Play memories" slideshow, a slow zoom on each photo, looping.
+export function Lightbox({ photos, index, onClose, users, autoplay = false, title }) {
   const [i, setI] = useState(index)
+  const [playing, setPlaying] = useState(autoplay)
   const p = photos[i]
+  useEffect(() => {
+    if (!playing || photos.length < 2) return
+    const t = setTimeout(() => setI((x) => (x + 1) % photos.length), 3800)
+    return () => clearTimeout(t)
+  }, [playing, i, photos.length])
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'ArrowRight') setI((x) => Math.min(photos.length - 1, x + 1))
@@ -86,11 +93,13 @@ export function Lightbox({ photos, index, onClose, users }) {
   if (!p) return null
   const u = users?.[p.userId]
   return createPortal(
-    <div className="lightbox" onClick={onClose}>
+    <div className={cn('lightbox', playing && 'lb-playing')} onClick={onClose}>
       <button className="lb-close icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button>
+      {autoplay && <button className="lb-play icon-btn" onClick={(e) => { e.stopPropagation(); setPlaying((x) => !x) }} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>}
+      {autoplay && title && <div className="lb-title">{title}</div>}
       {i > 0 && <button className="lb-nav lb-prev" onClick={(e) => { e.stopPropagation(); setI(i - 1) }} aria-label="Previous"><ChevronLeft size={26} /></button>}
       <figure onClick={(e) => e.stopPropagation()}>
-        <MediaImg src={p.src} mediaId={p.mediaId} alt={p.caption || ''} />
+        <MediaImg key={playing ? p.id : undefined} src={p.src} mediaId={p.mediaId} alt={p.caption || ''} />
         <figcaption>
           {u && <Avatar user={u} size={24} />}
           <span>{u && <strong>{u.name} </strong>}{p.caption}</span>

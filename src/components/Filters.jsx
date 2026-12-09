@@ -4,15 +4,17 @@ import { Modal } from './kit.jsx'
 import { Button, Field, cn } from './ui.jsx'
 import { BUDGETS, REGIONS, VIBES } from '../config.js'
 import { followingOf } from '../store.js'
+import { visaOf } from '../visa.js'
 
-export const EMPTY_FILTERS = { from: '', to: '', budgets: [], regions: [], size: '', vibes: [], womenOnly: false, following: false }
+export const EMPTY_FILTERS = { from: '', to: '', budgets: [], regions: [], size: '', vibes: [], womenOnly: false, following: false, easyVisa: false }
 const SIZES = [{ id: 'small', label: '2–3 people', test: (n) => n <= 3 }, { id: 'medium', label: '4–5 people', test: (n) => n >= 4 && n <= 5 }, { id: 'large', label: '6 or more', test: (n) => n >= 6 }]
 
 export function countFilters(f) {
-  return [f.from || f.to, f.budgets.length, f.regions.length, f.size, f.vibes.length, f.womenOnly, f.following].filter(Boolean).length
+  return [f.from || f.to, f.budgets.length, f.regions.length, f.size, f.vibes.length, f.womenOnly, f.following, f.easyVisa].filter(Boolean).length
 }
 
-export function applyFilters(trips, f, db) {
+// visaRules: what your passport needs per country (from useVisa), for the "no visa to arrange" filter.
+export function applyFilters(trips, f, db, visaRules) {
   const follows = followingOf(db.meId, db)
   return trips.filter((t) => {
     if (f.from && t.end < f.from) return false
@@ -23,6 +25,7 @@ export function applyFilters(trips, f, db) {
     if (f.vibes.length && !f.vibes.some((v) => t.vibes?.includes(v))) return false
     if (f.womenOnly && !t.womenOnly) return false
     if (f.following && !t.members.some((m) => follows.includes(m))) return false
+    if (f.easyVisa && visaRules && !visaOf(visaRules[t.country?.toUpperCase()])?.easy) return false
     return true
   })
 }
@@ -58,6 +61,7 @@ export default function FilterDialog({ value, onChange, onClose, resultCount, is
         </Field>
         <Field label="More">
           <div className="stack-sm">
+            <label className="check-row"><input type="checkbox" checked={f.easyVisa} onChange={(e) => set({ easyVisa: e.target.checked })} />Visa free or visa on arrival for my passport</label>
             <label className="check-row"><input type="checkbox" checked={f.following} onChange={(e) => set({ following: e.target.checked })} />Trips with people I follow</label>
             {isWoman && <label className="check-row"><input type="checkbox" checked={f.womenOnly} onChange={(e) => set({ womenOnly: e.target.checked })} />Women-only trips</label>}
           </div>

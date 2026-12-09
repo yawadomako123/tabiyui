@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { Camera, Check } from 'lucide-react'
-import { VIBES, APP_NAME, GENDERS } from '../config.js'
+import { VIBES, APP_NAME, GENDERS, COUNTRIES } from '../config.js'
+import { PASSPORTS } from '../visa.js'
 import { saveProfile } from '../store.js'
 import { readImage } from '../lib.js'
 import { toPhotoUrl } from '../media.js'
 import CityPicker from '../components/CityPicker.jsx'
-import { Avatar, Button, Field, cn } from '../components/ui.jsx'
+import { Avatar, Button, Field, Flag, cn } from '../components/ui.jsx'
 
 export default function ProfileForm({ initial, onDone, onCancel, welcome }) {
-  const [f, setF] = useState({ name: '', age: '', gender: '', city: '', bio: '', photo: null, vibes: [], ...initial })
+  const [f, setF] = useState({ name: '', age: '', gender: '', city: '', bio: '', photo: null, vibes: [], passport: '', dreams: [], ...initial })
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }))
+  const toggleDream = (c) => setF((p) => ({ ...p, dreams: p.dreams.includes(c) ? p.dreams.filter((x) => x !== c) : p.dreams.length >= 8 ? p.dreams : [...p.dreams, c] }))
   const toggleVibe = (id) => set('vibes', f.vibes.includes(id) ? f.vibes.filter((v) => v !== id) : [...f.vibes, id])
   const ageNum = Number(f.age)
   const ok = f.name.trim() && ageNum >= 18 && ageNum < 100 && f.city.trim() && f.lat != null && f.gender && f.vibes.length >= 3
@@ -22,7 +24,7 @@ export default function ProfileForm({ initial, onDone, onCancel, welcome }) {
   function submit(e) {
     e.preventDefault()
     if (!ok) return
-    saveProfile({ name: f.name.trim(), age: ageNum, gender: f.gender, city: f.city.trim(), lat: f.lat, lon: f.lon, countryCode: f.countryCode, bio: f.bio.trim(), photo: f.photo, vibes: f.vibes })
+    saveProfile({ name: f.name.trim(), age: ageNum, gender: f.gender, city: f.city.trim(), lat: f.lat, lon: f.lon, countryCode: f.countryCode, bio: f.bio.trim(), photo: f.photo, vibes: f.vibes, passport: f.passport || '', dreams: f.dreams })
     onDone?.()
   }
 
@@ -61,6 +63,12 @@ export default function ProfileForm({ initial, onDone, onCancel, welcome }) {
             {GENDERS.map((g) => <button type="button" key={g.id} role="radio" aria-checked={f.gender === g.id} className={cn(f.gender === g.id && 'on')} onClick={() => set('gender', g.id)}>{g.label}</button>)}
           </div>
         </Field>
+        <Field label="Passport" hint="So we can tell you where you need a visa">
+          <select className="input" value={f.passport || (f.countryCode || '').toUpperCase()} onChange={(e) => set('passport', e.target.value)}>
+            <option value="">Choose your passport</option>
+            {PASSPORTS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+          </select>
+        </Field>
         {f.city.trim() && f.lat == null && <p className="hint">Pick your city from the list so we can show you trips with people near you.</p>}
         {ageNum > 0 && ageNum < 18 && <p className="error">You need to be 18 or older to use {APP_NAME}.</p>}
         <Field label="Bio" hint={`${f.bio.length}/200`}>
@@ -76,6 +84,14 @@ export default function ProfileForm({ initial, onDone, onCancel, welcome }) {
                   <Icon size={16} />{v.label}{on && <Check size={14} className="toggle-check" />}
                 </button>
               )
+            })}
+          </div>
+        </Field>
+        <Field label="Dream places" hint={`We'll tell you when someone posts a trip there · ${f.dreams.length}/8`}>
+          <div className="dream-grid">
+            {COUNTRIES.map(([c, n]) => {
+              const on = f.dreams.includes(c)
+              return <button type="button" key={c} className={cn('dream-chip', on && 'on')} aria-pressed={on} onClick={() => toggleDream(c)}><Flag code={c} size={12} />{n}</button>
             })}
           </div>
         </Field>

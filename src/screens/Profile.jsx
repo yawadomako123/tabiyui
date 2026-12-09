@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Pencil, LogOut, FlaskConical, RotateCcw, ShieldCheck, Phone, Ban, Lightbulb, Check, X, Flag as FlagIcon, Trash2, Loader2, BarChart3, RefreshCw } from 'lucide-react'
+import { Pencil, LogOut, FlaskConical, RotateCcw, ShieldCheck, Phone, Ban, Lightbulb, Check, X, Flag as FlagIcon, Trash2, Loader2, BarChart3, RefreshCw, UserPlus } from 'lucide-react'
 import ProfileForm from './ProfileForm.jsx'
 import { ProfileView } from './UserProfile.jsx'
 import { Avatar, Button, Field } from '../components/ui.jsx'
 import { MediaImg, Modal } from '../components/kit.jsx'
+import { VisaCard } from '../components/Visa.jsx'
+import { shareLink } from '../nav.js'
+import { APP_NAME } from '../config.js'
 import { SAFETY_TIPS } from '../config.js'
 import { signOut, deleteAccount, supabase } from '../auth.js'
 import { useDb, isRemote, switchUser, resetDemo, verificationOf, setEmergencyContact, blockedBy, unblockUser, reviewVerification, toast } from '../store.js'
@@ -18,6 +21,11 @@ export default function Profile({ authUser }) {
     <>
       <ProfileView userId={db.meId} actions={<Button variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil size={14} />Edit</Button>} />
       <div className="page page-narrow page-tail">
+        <VisaCard user={user} />
+        <Button variant="outline" className="w-full" onClick={async () => {
+          const r = await shareLink({ title: APP_NAME, text: `Come find travel buddies with me on ${APP_NAME}`, url: location.origin + (db.meId ? `/?u=${encodeURIComponent(db.meId)}` : '') })
+          if (r === 'copied') toast('Invite link copied', 'link')
+        }}><UserPlus size={16} />Invite friends to {APP_NAME}</Button>
         <SafetyCenter db={db} user={user} />
         <Button variant="outline" className="w-full" onClick={signOut}><LogOut size={16} />Sign out{authUser?.email ? ` (${authUser.email})` : ''}</Button>
         <DeleteAccount />

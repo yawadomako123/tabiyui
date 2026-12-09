@@ -12,6 +12,7 @@ export const toUser = (r) => ({ ...r.data, id: r.id, isBot: false })
 export const toTrip = (r) => ({ ...r.data, id: r.id, ownerId: r.owner_id, members: r.members })
 export const toRequest = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, userId: r.user_id, status: r.status })
 export const toMessage = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, userId: r.user_id })
+export const toReview = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, from: r.reviewer, to: r.reviewee })
 export const toNotification = (r) => ({ ...r.data, id: r.id, userId: r.user_id })
 export const toVerification = (r) => ({
   status: r.status, idType: r.id_type, pose: r.pose, note: r.note || '',
@@ -25,7 +26,7 @@ const tripData = (t) => { const { id, ...rest } = t; return rest }
 const rows = async (q) => { const { data, error } = await q; if (error) throw error; return data || [] }
 
 export async function loadAll(meId) {
-  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin] = await Promise.all([
+  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews] = await Promise.all([
     rows(supabase.from('profiles').select('*')),
     rows(supabase.from('verifications').select('*')),
     rows(supabase.from('trips').select('*')),
@@ -36,6 +37,7 @@ export async function loadAll(meId) {
     rows(supabase.from('blocks').select('*')),
     rows(supabase.from('user_state').select('*').eq('user_id', meId)),
     rows(supabase.from('admins').select('user_id').eq('user_id', meId)),
+    rows(supabase.from('reviews').select('*')).catch(() => []),
   ])
   const isAdmin = admin.length > 0
   const reports = isAdmin ? await rows(supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(200)) : []
@@ -53,6 +55,7 @@ export async function loadAll(meId) {
     messages: Object.fromEntries(msgs.map((r) => [r.id, toMessage(r)])),
     notifications: notifs.map(toNotification),
     follows: follow, blocks: block,
+    reviews: Object.fromEntries(reviews.map((r) => [r.id, toReview(r)])),
     reports: reports.map((r) => ({ ...r.data, id: r.id, by: r.reporter, status: r.status })),
     saved: { [meId]: st.saved || {} }, swipes: { [meId]: st.swipes || {} },
     reads: Object.fromEntries(Object.entries(st.reads || {}).map(([k, v]) => [meId + ':' + k, v])),
@@ -164,6 +167,14 @@ export function syncOut(prev, next, meId) {
     for (const p of a) if (!b.has(p)) { const [blocker, blocked] = p.split('|'); if (blocker === meId) run('unblock', () => supabase.from('blocks').delete().match({ blocker, blocked })) }
   }
 
+  if (prev.reviews !== next.reviews) {
+    for (const [id, r] of Object.entries(next.reviews || {})) {
+      if (r.from !== meId || prev.reviews?.[id] === r) continue
+      const { id: _, tripId, from, to, ...data } = r
+      run('save review', () => supabase.from('reviews').upsert({ id, trip_id: tripId, reviewer: from, reviewee: to, data }))
+    }
+  }
+
   if (prev.reports !== next.reports) {
     const seen = new Set(prev.reports.map((r) => r.id))
     for (const r of next.reports) if (!seen.has(r.id)) run('report', () => supabase.from('reports').insert({ id: r.id, reporter: meId, data: r }))
@@ -184,7 +195,7 @@ export function syncOut(prev, next, meId) {
 export const reviewRemote = (userId, approve, note) => run('review', () => supabase.rpc('review_verification', { p_user: userId, p_approve: approve, p_note: note }))
 
 // ---------- live updates ----------
-const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks']
+const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews']
 export function subscribe(meId, onChange) {
   const ch = supabase.channel('tabiyui-' + meId)
   for (const table of TABLES) ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => onChange(table, p))

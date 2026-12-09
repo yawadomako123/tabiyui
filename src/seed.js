@@ -95,6 +95,6 @@ export function seedDb() {
   const follows = { bot_0: ['bot_2', 'bot_6', 'bot_1'], bot_2: ['bot_0', 'bot_4'], bot_6: ['bot_0'], bot_7: ['bot_4', 'bot_2'], bot_3: ['bot_5'] }
   return {
     version: 3, meId: null, users, trips, requests: {}, swipes: {}, messages: {}, reads: {}, events: [],
-    notifications: [], follows, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {},
+    notifications: [], follows, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {},
   }
 }

@@ -10,6 +10,7 @@ import { useDb, useToasts, attachSession, detachSession, sessionReady, retrySess
 import { Avatar, Logo, Button, cn } from './components/ui.jsx'
 import TripSheet from './components/TripSheet.jsx'
 import AlbumModal from './components/Album.jsx'
+import { VisaExplorer } from './components/Visa.jsx'
 import CallScreen from './components/CallScreen.jsx'
 import SignIn from './screens/SignIn.jsx'
 import ProfileForm from './screens/ProfileForm.jsx'
@@ -94,6 +95,7 @@ function Shell({ authUser, theme, toggleTheme }) {
   const [sheetTrip, setSheetTrip] = useState(null)
   const [album, setAlbum] = useState(null)
   const [review, setReview] = useState(null)
+  const [visaOpen, setVisaOpen] = useState(false)
   const meUser = db.users[db.meId]
   const pending = pendingCount(db)
   const unread = unreadTotal(db)
@@ -115,6 +117,7 @@ function Shell({ authUser, theme, toggleTheme }) {
       setViewUser(id)
     },
     openAlbum: (id) => { setSheetTrip(null); setAlbum(id) },
+    openVisa: () => { setSheetTrip(null); setVisaOpen(true) },
   }), [db.meId])
 
   // Each screen starts at the top.
@@ -127,6 +130,7 @@ function Shell({ authUser, theme, toggleTheme }) {
     if (link.user) return nav.openUser(link.user)
     if (link.go === 'requests') return goRequests()
     if (link.go === 'alerts') return go('alerts')
+    if (link.go === 'visa') return nav.openVisa()
   }
   const openLinkRef = useRef(openLink)
   openLinkRef.current = openLink
@@ -208,6 +212,7 @@ function Shell({ authUser, theme, toggleTheme }) {
         </nav>
         {sheetTrip && <TripSheet tripId={sheetTrip} onClose={() => setSheetTrip(null)} />}
         {album && <AlbumModal tripId={album} onClose={() => setAlbum(null)} />}
+        {visaOpen && <VisaExplorer user={meUser} onClose={() => setVisaOpen(false)} />}
         <CallScreen />
         <Toasts />
       </div>

@@ -2,7 +2,8 @@ import { CalendarDays, Wallet, Users, MapPin, Sparkles, Navigation, Plane, Bookm
 import { Verified, UserLink } from './kit.jsx'
 import { useNav } from '../nav.js'
 import { countryName, BUDGETS } from '../config.js'
-import { spotsLeft, vibeMatch, isSaved, toggleSave, toast, isPast } from '../store.js'
+import { spotsLeft, vibeMatch, isSaved, toggleSave, toast, isPast, countdown } from '../store.js'
+import { TripVisa } from './Visa.jsx'
 import { Avatar, Flag, VibeChips, Badge } from './ui.jsx'
 import { closestInTrip, nearLine, km, tierFor, fmtKm } from '../geo.js'
 
@@ -30,7 +31,7 @@ export function Cover({ trip, children, className = '' }) {
   return <div className={'cover ' + className} style={style}>{children}</div>
 }
 
-export function TripCard({ trip, db }) {
+export function TripCard({ trip, db, detailed }) {
   const { openUser } = useNav()
   const owner = db.users[trip.ownerId]
   const saved = isSaved(trip.id, db)
@@ -61,7 +62,7 @@ export function TripCard({ trip, db }) {
       </Cover>
       <div className="trip-body">
         <div className="meta-row">
-          <span><CalendarDays size={15} />{fmtDates(trip.start, trip.end)}</span>
+          <span><CalendarDays size={15} />{fmtDates(trip.start, trip.end)}{countdown(trip) && <b className="countdown">{countdown(trip)}</b>}</span>
           <span><Wallet size={15} />{budgetLabel(trip.budget)}</span>
           {(trip.ageMin || trip.ageMax) && <span><ShieldCheck size={15} />Ages {trip.ageMin || 18}–{trip.ageMax || '99'}</span>}
         </div>
@@ -69,6 +70,7 @@ export function TripCard({ trip, db }) {
           <Members trip={trip} users={db.users} />
           <span className="spots"><Users size={15} />{spotsLeft(trip)} of {trip.groupSize} spots left</span>
         </div>
+        <TripVisa trip={trip} user={meUser} detailed={detailed} />
         {line && (
           <div className={'near ' + (close ? 'near-close' : '')}>
             {close ? <Navigation size={15} /> : <Plane size={15} />}

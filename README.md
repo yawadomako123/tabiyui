@@ -115,3 +115,15 @@ Alerts reach phones even when Tabiyui is closed. People turn them on in **Notifi
 - `src/geo.js`: distances and the near-you ranking
 - `src/components/ui.jsx`: buttons, badges, avatars, cards (shadcn-style)
 - `src/screens/`: SignIn, ProfileForm, Discover, PostTrip, MyTrips, Chats, Profile
+
+## Visa info, reviews, reminders
+
+- **Visa rules** come from the [Passport Index dataset](https://github.com/ilyankou/passport-index-dataset) (built from passportindex.org, MIT licence).
+  The `visa-sync` Edge Function copies it into `visa_rules` every Monday (pg_cron job `tabiyui-visa-sync`), logs each change in
+  `visa_changes` and alerts people whose passport is affected. Run it by hand any time:
+  `curl -X POST https://<project>.supabase.co/functions/v1/visa-sync -H "Authorization: Bearer <anon key>"`.
+- **Trip reminders** (a week and a day before) and **"rate your crew"** alerts (the day after a trip) come from
+  `daily_trip_alerts()`, run every morning by pg_cron (`tabiyui-trip-alerts`).
+- **Dream places**: posting a trip alerts everyone who picked that country (trigger `dream_on_trip`).
+- **Reviews** live in the `reviews` table. Checklists and expenses are stored on the trip itself.
+- SQL for all of this: `supabase/features.sql` (also appended to `schema.sql`).

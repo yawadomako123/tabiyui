@@ -4,6 +4,7 @@ import { MapPin, ArrowLeft, CalendarDays, Images, Plane, Ban } from 'lucide-reac
 import { Avatar, Button, Empty, Flag, VibeChips } from '../components/ui.jsx'
 import { Verified, FollowButton, MoreMenu, useSafetyMenu } from '../components/kit.jsx'
 import { PhotoGrid } from '../components/Album.jsx'
+import { Badges, ReviewSummary } from '../components/Reviews.jsx'
 import { Cover, fmtDates } from '../components/bits.jsx'
 import { useNav } from '../nav.js'
 import { useDb, followersOf, followingOf, isPast, isBlockedPair, unblockUser, blockedBy } from '../store.js'
@@ -62,6 +63,8 @@ export function ProfileView({ userId, actions, back }) {
           <div><strong>{following}</strong><span>Following</span></div>
         </div>
       </div>
+      <Badges userId={userId} self={self} />
+      <ReviewSummary userId={userId} />
 
       <div className="tabs-list" role="tablist">
         <button role="tab" aria-selected={tab === 'albums'} className={tab === 'albums' ? 'on' : ''} onClick={() => setTab('albums')}><Images size={14} />Trip albums <span className="count">{withPhotos.length}</span></button>

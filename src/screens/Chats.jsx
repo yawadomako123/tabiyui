@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft, SendHorizontal, MessagesSquare, Lock, Users, MessageCircle, Plane, ExternalLink,
-  Phone, Video, Plus, ImagePlus, BarChart3, CalendarDays, Images, Info, PhoneIncoming, Flag as FlagIcon, EyeOff,
+  Phone, Video, Plus, ImagePlus, BarChart3, CalendarDays, Images, Info, PhoneIncoming, Flag as FlagIcon, EyeOff, ThumbsUp,
 } from 'lucide-react'
 import TravelPanel from '../components/TravelPanel.jsx'
 import PlanPanel from '../components/PlanPanel.jsx'
+import { Checklist, Expenses } from '../components/CrewTools.jsx'
+import { RateCrewDialog } from '../components/Reviews.jsx'
 import { VoiceRecorder, VoicePlayer, PollCard, PollDialog, PhotoBubble } from '../components/ChatMedia.jsx'
 import { PhotoGrid, AddPhotosButton } from '../components/Album.jsx'
 import { Lightbox, ReportDialog, UserLink, Verified } from '../components/kit.jsx'
@@ -15,7 +17,7 @@ import { readImage } from '../lib.js'
 import { useNav } from '../nav.js'
 import {
   useDb, messagesFor, canChat, spotsLeft, sendMessage, sendMedia, markRead, unreadCount, msgPreview,
-  setViewing, startCall, joinCall, inCall, isBlockedPair, toast,
+  setViewing, startCall, joinCall, inCall, isBlockedPair, toast, countdown, isPast, unratedCount,
 } from '../store.js'
 
 // On wide screens the list and the open chat sit side by side.
@@ -85,6 +87,27 @@ const TABS = [
   { id: 'photos', label: 'Photos', icon: Images },
 ]
 
+const PLAN_VIEWS = [{ id: 'days', label: 'Itinerary' }, { id: 'list', label: 'Checklist' }, { id: 'money', label: 'Expenses' }]
+function PlanTabs({ trip }) {
+  const [view, setView] = useState(() => sessionStorage.getItem('tabiyui-plan-view') || 'days')
+  const pick = (v) => { setView(v); sessionStorage.setItem('tabiyui-plan-view', v) }
+  const left = (trip.checklist || []).filter((c) => !c.done).length
+  return (
+    <>
+      <div className="seg plan-seg" role="tablist" aria-label="Plan">
+        {PLAN_VIEWS.map((v) => (
+          <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => pick(v.id)}>
+            {v.label}{v.id === 'list' && left > 0 && <span className="count">{left}</span>}
+          </button>
+        ))}
+      </div>
+      {view === 'days' && <PlanPanel trip={trip} />}
+      {view === 'list' && <Checklist trip={trip} />}
+      {view === 'money' && <Expenses trip={trip} />}
+    </>
+  )
+}
+
 function ChatRoom({ tripId, initialTab, back }) {
   const db = useDb()
   const nav = useNav()
@@ -96,6 +119,7 @@ function ChatRoom({ tripId, initialTab, back }) {
   const [recording, setRecording] = useState(false)
   const [viewer, setViewer] = useState(null)
   const [reporting, setReporting] = useState(null)
+  const [rating, setRating] = useState(false)
   const endRef = useRef(null)
   const msgs = trip ? messagesFor(tripId, db) : []
 
@@ -139,7 +163,7 @@ function ChatRoom({ tripId, initialTab, back }) {
           <Cover trip={trip} className="chat-thumb"><Flag code={trip.country} size={14} /></Cover>
           <span className="grow min0">
             <span className="chat-title">{trip.destination} crew</span>
-            <span className="muted xsmall ellipsis">{fmtDates(trip.start, trip.end)}</span>
+            <span className="muted xsmall ellipsis">{countdown(trip) ? `${countdown(trip)} · ${fmtDates(trip.start, trip.end).split(" · ")[0]}` : fmtDates(trip.start, trip.end)}</span>
           </span>
         </button>
         <div className="room-members">
@@ -156,6 +180,14 @@ function ChatRoom({ tripId, initialTab, back }) {
           <Button size="sm" onClick={() => joinCall(trip.id)}>Join</Button>
         </div>
       )}
+      {unratedCount(trip, db) > 0 && (
+        <div className="call-banner rate-banner">
+          <ThumbsUp size={16} />
+          <span className="grow">How was {trip.destination}? Rate your travel buddies.</span>
+          <Button size="sm" onClick={() => setRating(true)}>Rate</Button>
+        </div>
+      )}
+      {rating && <RateCrewDialog trip={trip} onClose={() => setRating(false)} />}
       <div className="room-tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={cn(tab === t.id && 'on')} onClick={() => setTab(t.id)}>
@@ -167,7 +199,7 @@ function ChatRoom({ tripId, initialTab, back }) {
       </div>
 
       {tab === 'travel' && <div className="room-scroll"><TravelPanel trip={trip} db={db} /></div>}
-      {tab === 'plan' && <div className="room-scroll"><PlanPanel trip={trip} /></div>}
+      {tab === 'plan' && <div className="room-scroll"><PlanTabs trip={trip} /></div>}
       {tab === 'photos' && (
         <div className="room-scroll">
           <div className="travel">

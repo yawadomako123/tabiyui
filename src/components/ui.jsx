@@ -31,7 +31,7 @@ export function Avatar({ user, size = 36, ring = false }) {
 
 export function Flag({ code, size = 20 }) {
   if (!code) return null
-  return <img className="flag" src={`https://flagcdn.com/w80/${code}.png`} alt={code.toUpperCase()} style={{ height: size, width: size * 1.4 }} />
+  return <img className="flag" loading="lazy" decoding="async" src={`https://flagcdn.com/w80/${code}.png`} alt={code.toUpperCase()} style={{ height: size, width: size * 1.4 }} />
 }
 
 export function VibeChips({ ids = [], size = 'sm' }) {

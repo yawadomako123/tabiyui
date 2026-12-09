@@ -43,7 +43,7 @@ export default function TripSheet({ tripId, onClose }) {
         {action}
       </>}>
         <button className="icon-btn sheet-close" onClick={onClose} aria-label="Close">×</button>
-        <TripCard trip={trip} db={db} />
+        <TripCard trip={trip} db={db} detailed />
       </Modal>
       {reporting && <ReportDialog target={{ type: 'trip', id: trip.id, userId: trip.ownerId, label: `this ${trip.destination} trip` }} onClose={() => setReporting(false)} />}
     </>

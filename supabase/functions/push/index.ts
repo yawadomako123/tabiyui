@@ -13,7 +13,7 @@ if (vapid.pub && vapid.priv) webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT
 
 // Notifications made by someone else for you. (Message and call alerts come from the messages table;
 // "joined" alerts are ones your own app makes for you while it's open.)
-const PUSH_TYPES = new Set(['request', 'accepted', 'declined', 'follow', 'newTrip', 'verified'])
+const PUSH_TYPES = new Set(['request', 'accepted', 'declined', 'follow', 'newTrip', 'verified', 'visa', 'tripSoon', 'rateCrew', 'review', 'dreamTrip'])
 
 type Push = { title: string; body: string; url: string; tag: string; urgent?: boolean }
 
@@ -27,7 +27,8 @@ const preview = (m: Record<string, any>) => {
 
 function linkFor(n: Record<string, any>) {
   if (n.type === 'request') return '/?go=requests'
-  if (n.type === 'accepted' && n.tripId) return `/?chat=${encodeURIComponent(n.tripId)}`
+  if (['accepted', 'tripSoon', 'rateCrew'].includes(n.type) && n.tripId) return `/?chat=${encodeURIComponent(n.tripId)}`
+  if (n.type === 'visa') return '/?go=visa'
   if (n.tripId) return `/?trip=${encodeURIComponent(n.tripId)}`
   if (n.type === 'follow' && n.fromId) return `/?u=${encodeURIComponent(n.fromId)}`
   return '/?go=alerts'

@@ -7,6 +7,7 @@ import { TripCard, Cover, fmtDates } from '../components/bits.jsx'
 import { Button, Empty, Flag, cn } from '../components/ui.jsx'
 import { countryName } from '../config.js'
 import { useNav } from '../nav.js'
+import { useVisa, passportOf } from '../visa.js'
 import { useDb, discoverDeck, visibleTrips, swipe, undoSwipe, toast } from '../store.js'
 
 const loadFilters = () => { try { return { ...EMPTY_FILTERS, ...JSON.parse(sessionStorage.getItem('tabiyui-filters')) } } catch { return EMPTY_FILTERS } }
@@ -22,11 +23,12 @@ export default function Discover({ goPost, goProfile }) {
   const [picked, setPicked] = useState(null)
   const last = useRef(null)
   const meUser = db.users[db.meId]
+  const visa = useVisa(passportOf(meUser))
 
   const setFilters = (f) => { setFiltersState(f); sessionStorage.setItem('tabiyui-filters', JSON.stringify(f)) }
   const matchesSearch = (t) => !q || `${t.destination} ${countryName(t.country)}`.toLowerCase().includes(q.toLowerCase())
-  const deck = applyFilters(discoverDeck(db, mode), filters, db).filter(matchesSearch)
-  const mapTrips = applyFilters(visibleTrips(db), filters, db).filter(matchesSearch)
+  const deck = applyFilters(discoverDeck(db, mode), filters, db, visa.rules).filter(matchesSearch)
+  const mapTrips = applyFilters(visibleTrips(db), filters, db, visa.rules).filter(matchesSearch)
   const nFilters = countFilters(filters)
   const count = view === 'swipe' ? deck.length : mapTrips.length
 
@@ -115,7 +117,7 @@ export default function Discover({ goPost, goProfile }) {
       )}
 
       {showFilters && <FilterDialog value={filters} onChange={setFilters} onClose={() => setShowFilters(false)} isWoman={meUser?.gender === 'woman'}
-        resultCount={view === 'swipe' ? applyFilters(discoverDeck(db, mode), filters, db).filter(matchesSearch).length : applyFilters(visibleTrips(db), filters, db).filter(matchesSearch).length} />}
+        resultCount={view === 'swipe' ? applyFilters(discoverDeck(db, mode), filters, db, visa.rules).filter(matchesSearch).length : applyFilters(visibleTrips(db), filters, db, visa.rules).filter(matchesSearch).length} />}
     </div>
   )
 }

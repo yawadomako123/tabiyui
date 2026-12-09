@@ -7,7 +7,7 @@ import { resumePush, pushActive } from './push.js'
 import { playChime } from './sounds.js'
 import { seedDb, NEW_TRIP_IDEAS } from './seed.js'
 import { loadAll, loadTripMessages, syncOut, subscribe, reviewRemote, setErrorHandler,
-  toUser, toTrip, toRequest, toMessage, toNotification, toVerification } from './sync.js'
+  toUser, toTrip, toRequest, toMessage, toNotification, toVerification, toReview } from './sync.js'
 import { closestInTrip } from './geo.js'
 import { COVERS, APP_NAME } from './config.js'
 
@@ -56,7 +56,7 @@ function commit() {
 
 const emptyDb = () => ({
   version: 3, meId: null, users: {}, trips: {}, requests: {}, swipes: {}, messages: {}, reads: {}, events: [],
-  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {},
+  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {},
 })
 
 let lastLimitToast = 0
@@ -152,6 +152,9 @@ function applyRemote(table, { eventType, new: row, old }) {
       const list = (d[table][r[a]] || []).filter((x) => x !== r[b])
       d[table] = { ...d[table], [r[a]]: gone ? list : [...list, r[b]] }
     }
+  } else if (table === 'reviews') {
+    if (gone) del('reviews', old.id)
+    else put('reviews', row.id, toReview(row))
   } else if (table === 'notifications') {
     const known = db.notifications.some((n) => n.id === (gone ? old.id : row.id))
     for (const d of [db, shadow]) d.notifications = d.notifications.filter((n) => n.id !== (gone ? old.id : row.id))
@@ -198,6 +201,15 @@ export function useToasts() {
 // ---------- dates ----------
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
 export const isPast = (trip) => trip.end < today()
+const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00') - new Date(a + 'T00:00')) / 86400000)
+// "In 12 days", "Tomorrow", "Day 3 of 7", or null once the trip is over.
+export function countdown(trip) {
+  const t = today()
+  if (!trip?.start || trip.end < t) return null
+  if (trip.start <= t) return `Day ${dayDiff(trip.start, t) + 1} of ${dayDiff(trip.start, trip.end) + 1}`
+  const n = dayDiff(t, trip.start)
+  return n === 1 ? 'Tomorrow' : `In ${n} days`
+}
 
 // ---------- selectors ----------
 export const me = (d = db) => d.users[d.meId]
@@ -540,6 +552,108 @@ export function removePlanItem(tripId, id) {
   setTrip(tripId, { plan: trip.plan.filter((p) => p.id !== id) })
   commit()
 }
+// ---------- travel buddy reviews ----------
+// Once a trip is over (or on its last day), people in the crew can rate each other.
+export const canRate = (trip, d = db) => !!trip && trip.end <= today() && trip.members.includes(d.meId) && trip.members.length > 1
+export const reviewsOf = (userId, d = db) => Object.values(d.reviews || {}).filter((r) => r.to === userId)
+export const myReview = (tripId, to, d = db) => d.reviews?.[`${tripId}:${d.meId}:${to}`]
+export const unratedCount = (trip, d = db) => canRate(trip, d) ? trip.members.filter((m) => m !== d.meId && !myReview(trip.id, m, d)).length : 0
+export function rateBuddy(tripId, to, up, note = '') {
+  const trip = db.trips[tripId]
+  if (!canRate(trip) || to === db.meId || !trip.members.includes(to)) return
+  const id = `${tripId}:${db.meId}:${to}`
+  const before = db.reviews?.[id]
+  db.reviews = { ...db.reviews, [id]: { id, tripId, from: db.meId, to, up: !!up, note: up ? note.trim().slice(0, 200) : '', createdAt: before?.createdAt || now(), updatedAt: now() } }
+  if (up && !before?.up) notify(to, { type: 'review', tripId, userId: db.meId, text: `${me().name} gave you a thumbs up as a travel buddy for ${trip.destination}` })
+  commit()
+}
+
+// ---------- crew checklist ----------
+export function addCheckItem(tripId, text) {
+  const trip = db.trips[tripId]
+  const t = text.trim().slice(0, 80)
+  if (!trip?.members.includes(db.meId) || !t) return
+  if ((trip.checklist || []).some((c) => c.text.toLowerCase() === t.toLowerCase())) return
+  setTrip(tripId, { checklist: [...(trip.checklist || []), { id: 'ck_' + uid(), text: t, by: db.meId, done: false, createdAt: now() }] })
+  commit()
+}
+export function toggleCheckItem(tripId, id) {
+  const trip = db.trips[tripId]
+  if (!trip?.members.includes(db.meId)) return
+  setTrip(tripId, { checklist: trip.checklist.map((c) => c.id === id ? { ...c, done: !c.done, doneBy: c.done ? null : db.meId } : c) })
+  commit()
+}
+export function removeCheckItem(tripId, id) {
+  const trip = db.trips[tripId]
+  if (!trip?.members.includes(db.meId)) return
+  setTrip(tripId, { checklist: trip.checklist.filter((c) => c.id !== id) })
+  commit()
+}
+
+// ---------- shared expenses ----------
+// An expense: someone paid `amount` for the people in `split` (shared equally).
+// A payment back is stored the same way: the payer "paid" for the person they paid.
+const cents = (n) => Math.round(n * 100) / 100
+export function addExpense(tripId, { title, amount, paidBy, split }) {
+  const trip = db.trips[tripId]
+  const amt = cents(Number(amount))
+  if (!trip?.members.includes(db.meId) || !(amt > 0) || !split?.length || !title.trim()) return
+  const e = { id: 'ex_' + uid(), title: title.trim().slice(0, 60), amount: amt, paidBy, split, by: db.meId, createdAt: now() }
+  setTrip(tripId, { expenses: [...(trip.expenses || []), e] })
+  if (canChat(trip)) addSystemMessage(tripId, `${me().name} added "${e.title}" · ${fmtMoney(amt, trip.currency)}`)
+  commit()
+}
+export function removeExpense(tripId, id) {
+  const trip = db.trips[tripId]
+  if (!trip?.members.includes(db.meId)) return
+  setTrip(tripId, { expenses: (trip.expenses || []).filter((e) => e.id !== id) })
+  commit()
+}
+export function recordPayment(tripId, from, to, amount) {
+  const trip = db.trips[tripId]
+  const amt = cents(amount)
+  if (!trip?.members.includes(db.meId) || !(amt > 0)) return
+  setTrip(tripId, { expenses: [...(trip.expenses || []), { id: 'ex_' + uid(), kind: 'payment', title: 'Paid back', amount: amt, paidBy: from, split: [to], by: db.meId, createdAt: now() }] })
+  if (canChat(trip)) addSystemMessage(tripId, `${db.users[from]?.name} paid ${db.users[to]?.name} ${fmtMoney(amt, trip.currency)}`)
+  commit()
+}
+export function setTripCurrency(tripId, currency) {
+  const trip = db.trips[tripId]
+  if (!trip?.members.includes(db.meId)) return
+  setTrip(tripId, { currency })
+  commit()
+}
+export const fmtMoney = (n, currency = 'USD') => {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 2 }).format(n) } catch { return `${currency} ${n.toFixed(2)}` }
+}
+// Each person's balance: positive = the crew owes them, negative = they owe.
+export function balances(trip) {
+  const b = {}
+  for (const e of trip.expenses || []) {
+    const share = e.amount / e.split.length
+    b[e.paidBy] = (b[e.paidBy] || 0) + e.amount
+    for (const u of e.split) b[u] = (b[u] || 0) - share
+  }
+  for (const k of Object.keys(b)) b[k] = cents(b[k])
+  return b
+}
+// The fewest payments that settle everyone up.
+export function settlements(trip) {
+  const b = balances(trip)
+  const owe = Object.entries(b).filter(([, v]) => v < -0.009).map(([id, v]) => [id, -v]).sort((x, y) => y[1] - x[1])
+  const get = Object.entries(b).filter(([, v]) => v > 0.009).sort((x, y) => y[1] - x[1])
+  const out = []
+  let i = 0, j = 0
+  while (i < owe.length && j < get.length) {
+    const amt = cents(Math.min(owe[i][1], get[j][1]))
+    if (amt > 0) out.push({ from: owe[i][0], to: get[j][0], amount: amt })
+    owe[i][1] = cents(owe[i][1] - amt); get[j][1] = cents(get[j][1] - amt)
+    if (owe[i][1] <= 0.009) i++
+    if (get[j][1] <= 0.009) j++
+  }
+  return out
+}
+
 export function dayLabel(trip, day) {
   const n = Math.round((new Date(day + 'T00:00') - new Date(trip.start + 'T00:00')) / 864e5) + 1
   return `Day ${n}`
@@ -842,5 +956,6 @@ function botHostsNewTrip(userId) {
   addSystemMessage(id, `${db.users[userId].name} created this trip`)
   for (const fid of followersOf(userId)) notify(fid, { type: 'newTrip', tripId: id, userId, text: `${db.users[userId].name}, who you follow, is hosting a new trip to ${idea.destination}` })
   if (followersOf(userId).includes(db.meId)) toast(`${db.users[userId].name} just posted a trip to ${idea.destination}`, 'bell')
+  else if (me()?.dreams?.includes(idea.country)) notify(db.meId, { type: 'dreamTrip', tripId: id, userId, text: `New trip to ${idea.destination}, one of your dream places. ${db.users[userId].name} is hosting.` })
 }
 setInterval(processEvents, 800)
