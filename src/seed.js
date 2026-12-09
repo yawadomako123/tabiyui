@@ -91,10 +91,16 @@ export function seedDb() {
     { id: 'pl_2', day: '2027-03-06', time: '09:30', title: 'Stone Town walking tour', place: 'Stone Town', note: 'Ask for Hassan, he was amazing last time', by: ids[0], createdAt: Date.now() },
     { id: 'pl_3', day: '2027-03-07', time: '08:00', title: 'Swim with turtles', place: 'Mnarani Aquarium', note: '', by: ids[6], createdAt: Date.now() },
   ]
+  // Two trip ideas from demo travelers, a few months out.
+  const month = (n) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
+  const ideas = {
+    i_seed_1: { id: 'i_seed_1', userId: ids[2], destination: 'Marrakech', country: 'ma', lat: 31.6295, lon: -7.9811, when: month(4), note: 'Souks, a desert night in the Agafay and a hammam. Looking for 3 or 4 people who like to wander.', interested: [ids[5], ids[7]], createdAt: Date.now() - 864e5 },
+    i_seed_2: { id: 'i_seed_2', userId: ids[1], destination: 'Kilimanjaro', country: 'tz', lat: -3.0674, lon: 37.3556, when: '', note: 'Want to finally climb it. Machame route, 7 days. Need fit, patient people.', interested: [ids[3]], createdAt: Date.now() - 3 * 864e5 },
+  }
   // A few demo people already follow each other.
   const follows = { bot_0: ['bot_2', 'bot_6', 'bot_1'], bot_2: ['bot_0', 'bot_4'], bot_6: ['bot_0'], bot_7: ['bot_4', 'bot_2'], bot_3: ['bot_5'] }
   return {
     version: 3, meId: null, users, trips, requests: {}, swipes: {}, messages: {}, reads: {}, events: [],
-    notifications: [], follows, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {},
+    notifications: [], follows, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas, checkins: {},
   }
 }

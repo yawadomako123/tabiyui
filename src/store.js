@@ -7,9 +7,9 @@ import { resumePush, pushActive } from './push.js'
 import { playChime } from './sounds.js'
 import { seedDb, NEW_TRIP_IDEAS } from './seed.js'
 import { loadAll, loadTripMessages, syncOut, subscribe, reviewRemote, setErrorHandler,
-  toUser, toTrip, toRequest, toMessage, toNotification, toVerification, toReview } from './sync.js'
+  toUser, toTrip, toRequest, toMessage, toNotification, toVerification, toReview, toIdea, toCheckin } from './sync.js'
 import { closestInTrip } from './geo.js'
-import { COVERS, APP_NAME } from './config.js'
+import { COVERS, APP_NAME, countryName } from './config.js'
 
 const KEY = 'tabiyui-db-v3', OLD_KEY = 'tabiyui-db-v2'
 const uid = () => (crypto.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, '').slice(0, 16)
@@ -56,7 +56,7 @@ function commit() {
 
 const emptyDb = () => ({
   version: 3, meId: null, users: {}, trips: {}, requests: {}, swipes: {}, messages: {}, reads: {}, events: [],
-  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {},
+  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas: {}, checkins: {},
 })
 
 let lastLimitToast = 0
@@ -155,6 +155,18 @@ function applyRemote(table, { eventType, new: row, old }) {
   } else if (table === 'reviews') {
     if (gone) del('reviews', old.id)
     else put('reviews', row.id, toReview(row))
+  } else if (table === 'ideas') {
+    if (gone) del('ideas', old.id)
+    else put('ideas', row.id, { ...toIdea(row), interested: db.ideas[row.id]?.interested || [] })
+  } else if (table === 'idea_interest') {
+    const r = gone ? old : row, idea = db.ideas[r.idea_id]
+    if (idea) {
+      const list = idea.interested.filter((x) => x !== r.user_id)
+      put('ideas', idea.id, { ...idea, interested: gone ? list : [...list, r.user_id] })
+    }
+  } else if (table === 'checkins') {
+    if (gone) del('checkins', old.id)
+    else if (row.user_id === meId) put('checkins', row.id, toCheckin(row))
   } else if (table === 'notifications') {
     const known = db.notifications.some((n) => n.id === (gone ? old.id : row.id))
     for (const d of [db, shadow]) d.notifications = d.notifications.filter((n) => n.id !== (gone ? old.id : row.id))
@@ -552,6 +564,87 @@ export function removePlanItem(tripId, id) {
   setTrip(tripId, { plan: trip.plan.filter((p) => p.id !== id) })
   commit()
 }
+// ---------- trip ideas ----------
+// A light post with no dates yet: "Zanzibar in March, anyone?" People tap "I'm in".
+// when is 'YYYY-MM' or '' for flexible. Ideas for a month that has passed are hidden.
+const thisMonth = () => today().slice(0, 7)
+export const ideaIsLive = (i) => !i.tripId && (!i.when || i.when >= thisMonth())
+export function liveIdeas(d = db) {
+  return Object.values(d.ideas || {})
+    .filter((i) => ideaIsLive(i) && d.users[i.userId] && !isBlockedPair(d.meId, i.userId, d))
+    .sort((a, b) => (b.interested.length - a.interested.length) || (b.createdAt - a.createdAt))
+}
+export const fmtWhen = (when) => when ? new Date(when + '-01T00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'Dates flexible'
+export function postIdea({ destination, country, lat, lon, when, note }) {
+  const id = 'i_' + uid()
+  db.ideas = { ...db.ideas, [id]: { id, userId: db.meId, destination: destination.trim(), country, lat, lon, when: when || '', note: (note || '').trim().slice(0, 200), interested: [], createdAt: now() } }
+  // Demo: a few travelers like the idea.
+  if (!remoteId) shuffle(Object.values(db.users).filter((u) => u.isBot)).slice(0, 3).forEach((b, i) => schedule(now() + 4000 + i * rand(3000, 6000), 'botIdea', { ideaId: id, userId: b.id }))
+  commit()
+  return id
+}
+export function removeIdea(id) {
+  if (db.ideas[id]?.userId !== db.meId) return
+  const c = { ...db.ideas }; delete c[id]; db.ideas = c
+  commit()
+}
+export function toggleInterest(id) {
+  const idea = db.ideas[id]
+  if (!idea || idea.userId === db.meId) return
+  const on = idea.interested.includes(db.meId)
+  db.ideas = { ...db.ideas, [id]: { ...idea, interested: on ? idea.interested.filter((x) => x !== db.meId) : [...idea.interested, db.meId] } }
+  if (!on) notify(idea.userId, { type: 'ideaInterest', userId: db.meId, ideaId: id, text: `${me().name} is interested in your ${idea.destination} idea` })
+  commit()
+}
+// The idea's owner posted the real trip: everyone interested hears about it.
+export function ideaBecameTrip(ideaId, tripId) {
+  const idea = db.ideas[ideaId]
+  if (!idea || idea.userId !== db.meId) return
+  db.ideas = { ...db.ideas, [ideaId]: { ...idea, tripId } }
+  for (const u of idea.interested) notify(u, { type: 'ideaTrip', tripId, userId: db.meId, text: `${me().name} turned the ${idea.destination} idea into a trip. Ask to join before it fills up` })
+  commit()
+}
+
+// ---------- safety check-ins ----------
+// "Check in by 8 pm." If you don't tap "I'm safe" in time, you get an alert (the server sends it
+// when signed in, so it arrives even with the app closed), then a second one 20 minutes later.
+export const activeCheckin = (d = db) => Object.values(d.checkins || {}).find((c) => c.userId === d.meId && c.status === 'active')
+export function startCheckin({ minutes, note, tripId }) {
+  for (const c of Object.values(db.checkins)) if (c.status === 'active') db.checkins = { ...db.checkins, [c.id]: { ...c, status: 'cancelled' } }
+  const id = 'c_' + uid(), dueAt = now() + minutes * 60000
+  db.checkins = { ...db.checkins, [id]: { id, userId: db.meId, dueAt, status: 'active', alerted: 0, note: (note || '').trim().slice(0, 120), tripId: tripId || null, createdAt: now() } }
+  if (!remoteId) { schedule(dueAt, 'checkinDue', { checkinId: id, n: 1 }); schedule(dueAt + 20 * 60000, 'checkinDue', { checkinId: id, n: 2 }) }
+  commit()
+}
+export function extendCheckin(minutes) {
+  const c = activeCheckin(); if (!c) return
+  const dueAt = Math.max(c.dueAt, now()) + minutes * 60000
+  db.checkins = { ...db.checkins, [c.id]: { ...c, dueAt, alerted: 0 } }
+  if (!remoteId) { db.events = db.events.filter((e) => e.payload.checkinId !== c.id); schedule(dueAt, 'checkinDue', { checkinId: c.id, n: 1 }); schedule(dueAt + 20 * 60000, 'checkinDue', { checkinId: c.id, n: 2 }) }
+  commit()
+}
+export function endCheckin(safe = true) {
+  const c = activeCheckin(); if (!c) return
+  db.checkins = { ...db.checkins, [c.id]: { ...c, status: safe ? 'safe' : 'cancelled' } }
+  if (!remoteId) db.events = db.events.filter((e) => e.payload.checkinId !== c.id)
+  commit()
+}
+
+const fmtDay = (iso) => new Date(iso + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+// The text sent to your emergency contact: where you're going, when, and who with.
+export function tripShareText(trip, d = db) {
+  const u = d.users[d.meId], host = d.users[trip.ownerId], t = trip.travel?.[d.meId] || {}
+  const lines = [
+    `Hi ${u?.emergency?.name || ''}, here are my travel details from ${APP_NAME}.`.replace('Hi ,', 'Hi,'),
+    `Trip: ${trip.destination}${trip.country ? ', ' + countryName(trip.country) : ''}`,
+    `Dates: ${fmtDay(trip.start)} to ${fmtDay(trip.end)}`,
+    `Host: ${host?.name || 'Unknown'}`,
+    `Travelling with: ${trip.members.filter((m) => m !== d.meId).map((m) => d.users[m]?.name).filter(Boolean).join(', ') || 'Nobody else yet'}`,
+  ]
+  if (t.booked) lines.push(`Flight: ${[t.flight, t.arrive && 'landing ' + fmtArrive(t.arrive)].filter(Boolean).join(', ') || 'booked'}`)
+  return lines.join('\n')
+}
+
 // ---------- travel buddy reviews ----------
 // Once a trip is over (or on its last day), people in the crew can rate each other.
 export const canRate = (trip, d = db) => !!trip && trip.end <= today() && trip.members.includes(d.meId) && trip.members.length > 1
@@ -892,6 +985,24 @@ function processEvents() {
       continue
     }
     if (e.type === 'botNewTrip') { botHostsNewTrip(userId); continue }
+    if (e.type === 'botIdea') {
+      const idea = db.ideas[e.payload.ideaId]
+      if (idea && !idea.interested.includes(userId)) {
+        db.ideas = { ...db.ideas, [idea.id]: { ...idea, interested: [...idea.interested, userId] } }
+        notify(db.meId, { type: 'ideaInterest', userId, ideaId: idea.id, text: `${db.users[userId].name} is interested in your ${idea.destination} idea` })
+      }
+      continue
+    }
+    if (e.type === 'checkinDue') {
+      const c = db.checkins[e.payload.checkinId]
+      if (c?.status === 'active') {
+        db.checkins = { ...db.checkins, [c.id]: { ...c, alerted: e.payload.n } }
+        notify(db.meId, { type: 'checkin', text: e.payload.n === 1
+          ? 'Time to check in. Are you OK? Tap "I\'m safe", or give yourself more time.'
+          : 'You still haven\'t checked in. If you\'re OK, tap "I\'m safe". If you need help, call your emergency contact or local emergency services.' })
+      }
+      continue
+    }
     const trip = db.trips[tripId] || db.trips[db.requests[requestId]?.tripId]
     if (!trip) continue
     if (e.type === 'botRequest' && !isFull(trip) && !trip.members.includes(userId)) {

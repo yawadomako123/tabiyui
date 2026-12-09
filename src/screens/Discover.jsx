@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Search, Compass, Plus, Navigation, Sparkles, MapPin, SlidersHorizontal, Layers, Map as MapIcon, X } from 'lucide-react'
+import { Search, Compass, Plus, Navigation, Sparkles, MapPin, SlidersHorizontal, Layers, Map as MapIcon, X, Lightbulb } from 'lucide-react'
 import SwipeDeck from '../components/SwipeDeck.jsx'
 import MapView from '../components/MapView.jsx'
 import FilterDialog, { EMPTY_FILTERS, applyFilters, countFilters } from '../components/Filters.jsx'
@@ -8,7 +8,8 @@ import { Button, Empty, Flag, cn } from '../components/ui.jsx'
 import { countryName } from '../config.js'
 import { useNav } from '../nav.js'
 import { useVisa, passportOf } from '../visa.js'
-import { useDb, discoverDeck, visibleTrips, swipe, undoSwipe, toast } from '../store.js'
+import { useDb, discoverDeck, visibleTrips, swipe, undoSwipe, toast, liveIdeas } from '../store.js'
+import { IdeasView } from '../components/Ideas.jsx'
 
 const loadFilters = () => { try { return { ...EMPTY_FILTERS, ...JSON.parse(sessionStorage.getItem('tabiyui-filters')) } } catch { return EMPTY_FILTERS } }
 
@@ -17,7 +18,8 @@ export default function Discover({ goPost, goProfile }) {
   const nav = useNav()
   const [q, setQ] = useState('')
   const [mode, setMode] = useState('nearby')
-  const [view, setView] = useState('swipe')
+  const [view, setViewState] = useState(() => sessionStorage.getItem('tabiyui-discover-view') || 'swipe')
+  const setView = (v) => { setViewState(v); sessionStorage.setItem('tabiyui-discover-view', v) }
   const [filters, setFiltersState] = useState(loadFilters)
   const [showFilters, setShowFilters] = useState(false)
   const [picked, setPicked] = useState(null)
@@ -30,7 +32,8 @@ export default function Discover({ goPost, goProfile }) {
   const deck = applyFilters(discoverDeck(db, mode), filters, db, visa.rules).filter(matchesSearch)
   const mapTrips = applyFilters(visibleTrips(db), filters, db, visa.rules).filter(matchesSearch)
   const nFilters = countFilters(filters)
-  const count = view === 'swipe' ? deck.length : mapTrips.length
+  const nIdeas = liveIdeas(db).length
+  const count = view === 'swipe' ? deck.length : view === 'map' ? mapTrips.length : nIdeas
 
   function onSwipe(trip, dir) {
     swipe(trip.id, dir)
@@ -41,15 +44,16 @@ export default function Discover({ goPost, goProfile }) {
   const list = picked?.trips || mapTrips
 
   return (
-    <div className={cn('page', view === 'swipe' ? 'page-deck' : 'page-map')}>
+    <div className={cn('page', view === 'swipe' ? 'page-deck' : view === 'map' ? 'page-map' : 'page-ideas')}>
       <header className="page-head row-head">
         <div>
           <h1>Discover</h1>
-          <p className="muted">{count} trip{count === 1 ? '' : 's'}<span className="hide-sm"> {view === 'swipe' ? 'looking for travelers' : 'on the map'}</span></p>
+          <p className="muted">{view === 'ideas' ? `${count} trip idea${count === 1 ? '' : 's'}` : <>{count} trip{count === 1 ? '' : 's'}<span className="hide-sm"> {view === 'swipe' ? 'looking for travelers' : 'on the map'}</span></>}</p>
         </div>
         <div className="tabs-list" role="tablist" aria-label="View">
           <button role="tab" aria-selected={view === 'swipe'} className={cn(view === 'swipe' && 'on')} onClick={() => setView('swipe')}><Layers size={14} />Swipe</button>
           <button role="tab" aria-selected={view === 'map'} className={cn(view === 'map' && 'on')} onClick={() => setView('map')}><MapIcon size={14} />Map</button>
+          <button role="tab" aria-selected={view === 'ideas'} className={cn(view === 'ideas' && 'on')} onClick={() => setView('ideas')}><Lightbulb size={14} />Ideas</button>
         </div>
       </header>
 
@@ -62,11 +66,11 @@ export default function Discover({ goPost, goProfile }) {
         )}
         <div className="search">
           <Search size={16} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search destinations" aria-label="Search destinations" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={view === 'ideas' ? 'Search ideas' : 'Search destinations'} aria-label="Search destinations" />
         </div>
-        <Button variant={nFilters ? 'default' : 'outline'} size="sm" className="filter-btn" aria-label="Filters" onClick={() => setShowFilters(true)}>
+        {view !== 'ideas' && <Button variant={nFilters ? 'default' : 'outline'} size="sm" className="filter-btn" aria-label="Filters" onClick={() => setShowFilters(true)}>
           <SlidersHorizontal size={15} /><span className="hide-sm">Filters</span>{nFilters > 0 && <span className="count">{nFilters}</span>}
-        </Button>
+        </Button>}
       </div>
 
       {meUser?.lat == null && (
@@ -77,7 +81,7 @@ export default function Discover({ goPost, goProfile }) {
         </div>
       )}
 
-      {view === 'swipe' ? (
+      {view === 'ideas' ? <IdeasView q={q} /> : view === 'swipe' ? (
         <>
           <SwipeDeck
             items={deck}
@@ -88,7 +92,7 @@ export default function Discover({ goPost, goProfile }) {
             renderCard={(t) => <TripCard trip={t} db={db} />}
             empty={
               <Empty icon={Compass} title={q || nFilters ? 'No trips match' : "You've seen every trip"} text={q || nFilters ? 'Try fewer filters, or look at the map.' : 'Check back soon, or post your own and let travelers find you.'}>
-                {nFilters > 0 ? <Button variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>Clear filters</Button> : <Button onClick={goPost}><Plus size={16} />Post a trip</Button>}
+                {nFilters > 0 ? <Button variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>Clear filters</Button> : <div className="row-gap"><Button onClick={goPost}><Plus size={16} />Post a trip</Button>{nIdeas > 0 && <Button variant="outline" onClick={() => setView('ideas')}><Lightbulb size={16} />See {nIdeas} trip idea{nIdeas === 1 ? '' : 's'}</Button>}</div>}
               </Empty>
             }
           />

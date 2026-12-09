@@ -13,7 +13,7 @@ if (vapid.pub && vapid.priv) webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT
 
 // Notifications made by someone else for you. (Message and call alerts come from the messages table;
 // "joined" alerts are ones your own app makes for you while it's open.)
-const PUSH_TYPES = new Set(['request', 'accepted', 'declined', 'follow', 'newTrip', 'verified', 'visa', 'tripSoon', 'rateCrew', 'review', 'dreamTrip'])
+const PUSH_TYPES = new Set(['request', 'accepted', 'declined', 'follow', 'newTrip', 'verified', 'visa', 'tripSoon', 'rateCrew', 'review', 'dreamTrip', 'ideaInterest', 'ideaTrip', 'checkin'])
 
 type Push = { title: string; body: string; url: string; tag: string; urgent?: boolean }
 
@@ -29,6 +29,7 @@ function linkFor(n: Record<string, any>) {
   if (n.type === 'request') return '/?go=requests'
   if (['accepted', 'tripSoon', 'rateCrew'].includes(n.type) && n.tripId) return `/?chat=${encodeURIComponent(n.tripId)}`
   if (n.type === 'visa') return '/?go=visa'
+  if (n.type === 'ideaInterest') return '/?go=ideas'
   if (n.tripId) return `/?trip=${encodeURIComponent(n.tripId)}`
   if (n.type === 'follow' && n.fromId) return `/?u=${encodeURIComponent(n.fromId)}`
   return '/?go=alerts'
@@ -37,7 +38,7 @@ function linkFor(n: Record<string, any>) {
 async function fromNotification(row: Record<string, any>): Promise<[string[], Push] | null> {
   const n = row.data ?? {}
   if (!PUSH_TYPES.has(n.type)) return null
-  return [[row.user_id], { title: 'Tabiyui', body: n.text ?? '', url: linkFor(n), tag: `${n.type}-${n.tripId ?? n.fromId ?? ''}` }]
+  return [[row.user_id], { title: 'Tabiyui', body: n.text ?? '', url: linkFor(n), tag: `${n.type}-${n.tripId ?? n.fromId ?? ''}`, urgent: n.type === 'checkin' }]
 }
 
 async function fromMessage(row: Record<string, any>): Promise<[string[], Push] | null> {
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
   await Promise.all((subs ?? []).map(async (s) => {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(push),
-        { TTL: push.urgent ? 60 : 60 * 60 * 24, urgency: push.urgent ? 'high' : 'normal', topic: push.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) })
+        { TTL: push.tag.startsWith('call-') ? 60 : 60 * 60 * 24, urgency: push.urgent ? 'high' : 'normal', topic: push.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) })
       sent++
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode

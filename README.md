@@ -127,3 +127,8 @@ Alerts reach phones even when Tabiyui is closed. People turn them on in **Notifi
 - **Dream places**: posting a trip alerts everyone who picked that country (trigger `dream_on_trip`).
 - **Reviews** live in the `reviews` table. Checklists and expenses are stored on the trip itself.
 - SQL for all of this: `supabase/features.sql` (also appended to `schema.sql`).
+- **Trip ideas** (`ideas`, `idea_interest`): a post with no dates ("Zanzibar in March, anyone?"). People tap "I'm in";
+  the poster can turn it into a trip, which alerts everyone interested.
+- **Safety check-ins** (`checkins`): a timer you set before a meetup. `checkin_alerts()` runs every minute (pg_cron
+  `tabiyui-checkins`) and alerts you when it runs out, then again 20 minutes later.
+- SQL for ideas and check-ins: `supabase/ideas-safety.sql` (also appended to `schema.sql`).

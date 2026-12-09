@@ -13,6 +13,8 @@ export const toTrip = (r) => ({ ...r.data, id: r.id, ownerId: r.owner_id, member
 export const toRequest = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, userId: r.user_id, status: r.status })
 export const toMessage = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, userId: r.user_id })
 export const toReview = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, from: r.reviewer, to: r.reviewee })
+export const toIdea = (r) => ({ ...r.data, id: r.id, userId: r.user_id, interested: [] })
+export const toCheckin = (r) => ({ ...r.data, id: r.id, userId: r.user_id, dueAt: new Date(r.due_at).getTime(), status: r.status, alerted: r.alerted })
 export const toNotification = (r) => ({ ...r.data, id: r.id, userId: r.user_id })
 export const toVerification = (r) => ({
   status: r.status, idType: r.id_type, pose: r.pose, note: r.note || '',
@@ -25,8 +27,14 @@ const tripData = (t) => { const { id, ...rest } = t; return rest }
 // ---------- load ----------
 const rows = async (q) => { const { data, error } = await q; if (error) throw error; return data || [] }
 
+function withInterest(ideas, interest) {
+  const out = Object.fromEntries(ideas.map((r) => [r.id, toIdea(r)]))
+  for (const i of interest) out[i.idea_id]?.interested.push(i.user_id)
+  return out
+}
+
 export async function loadAll(meId) {
-  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews] = await Promise.all([
+  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews, ideas, interest, checkins] = await Promise.all([
     rows(supabase.from('profiles').select('*')),
     rows(supabase.from('verifications').select('*')),
     rows(supabase.from('trips').select('*')),
@@ -38,6 +46,9 @@ export async function loadAll(meId) {
     rows(supabase.from('user_state').select('*').eq('user_id', meId)),
     rows(supabase.from('admins').select('user_id').eq('user_id', meId)),
     rows(supabase.from('reviews').select('*')).catch(() => []),
+    rows(supabase.from('ideas').select('*').order('created_at', { ascending: false }).limit(500)).catch(() => []),
+    rows(supabase.from('idea_interest').select('*')).catch(() => []),
+    rows(supabase.from('checkins').select('*').eq('user_id', meId).eq('status', 'active')).catch(() => []),
   ])
   const isAdmin = admin.length > 0
   const reports = isAdmin ? await rows(supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(200)) : []
@@ -56,6 +67,8 @@ export async function loadAll(meId) {
     notifications: notifs.map(toNotification),
     follows: follow, blocks: block,
     reviews: Object.fromEntries(reviews.map((r) => [r.id, toReview(r)])),
+    ideas: withInterest(ideas, interest),
+    checkins: Object.fromEntries(checkins.map((r) => [r.id, toCheckin(r)])),
     reports: reports.map((r) => ({ ...r.data, id: r.id, by: r.reporter, status: r.status })),
     saved: { [meId]: st.saved || {} }, swipes: { [meId]: st.swipes || {} },
     reads: Object.fromEntries(Object.entries(st.reads || {}).map(([k, v]) => [meId + ':' + k, v])),
@@ -175,6 +188,31 @@ export function syncOut(prev, next, meId) {
     }
   }
 
+  if (prev.ideas !== next.ideas) {
+    const a = prev.ideas || {}, b = next.ideas || {}
+    for (const [id, i] of Object.entries(b)) {
+      const old = a[id]
+      if (old === i) continue
+      if (i.userId === meId) {
+        const { id: _, userId, interested, ...data } = i
+        if (!old || JSON.stringify({ ...old, interested: [] }) !== JSON.stringify({ ...i, interested: [] }))
+          run(old ? 'update idea' : 'post idea', () => supabase.from('ideas').upsert({ id, user_id: meId, data }))
+      }
+      const was = old?.interested.includes(meId), now = i.interested.includes(meId)
+      if (now && !was) run('save interest', () => supabase.from('idea_interest').insert({ idea_id: id, user_id: meId }))
+      if (was && !now) run('save interest', () => supabase.from('idea_interest').delete().match({ idea_id: id, user_id: meId }))
+    }
+    for (const [id, i] of Object.entries(a)) if (!b[id] && i.userId === meId) run('delete idea', () => supabase.from('ideas').delete().eq('id', id))
+  }
+
+  if (prev.checkins !== next.checkins) {
+    for (const [id, c] of Object.entries(next.checkins || {})) {
+      if (c.userId !== meId || prev.checkins?.[id] === c) continue
+      const { id: _, userId, dueAt, status, alerted, ...data } = c
+      run('save check-in', () => supabase.from('checkins').upsert({ id, user_id: meId, due_at: new Date(dueAt).toISOString(), status, alerted, data }))
+    }
+  }
+
   if (prev.reports !== next.reports) {
     const seen = new Set(prev.reports.map((r) => r.id))
     for (const r of next.reports) if (!seen.has(r.id)) run('report', () => supabase.from('reports').insert({ id: r.id, reporter: meId, data: r }))
@@ -195,11 +233,12 @@ export function syncOut(prev, next, meId) {
 export const reviewRemote = (userId, approve, note) => run('review', () => supabase.rpc('review_verification', { p_user: userId, p_approve: approve, p_note: note }))
 
 // ---------- live updates ----------
-const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews']
+const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews', 'ideas', 'idea_interest']
 export function subscribe(meId, onChange) {
   const ch = supabase.channel('tabiyui-' + meId)
   for (const table of TABLES) ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => onChange(table, p))
   ch.on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${meId}` }, (p) => onChange('notifications', p))
+  ch.on('postgres_changes', { event: '*', schema: 'public', table: 'checkins', filter: `user_id=eq.${meId}` }, (p) => onChange('checkins', p))
   ch.subscribe()
   return () => supabase.removeChannel(ch)
 }

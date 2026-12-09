@@ -18,6 +18,8 @@ import Verify from './screens/Verify.jsx'
 import Discover from './screens/Discover.jsx'
 import Travelers from './screens/Travelers.jsx'
 import PostTrip from './screens/PostTrip.jsx'
+import { CheckinBanner } from './components/Safety.jsx'
+import Welcome, { welcomeSeen } from './components/Welcome.jsx'
 import MyTrips from './screens/MyTrips.jsx'
 import Chats from './screens/Chats.jsx'
 import Profile from './screens/Profile.jsx'
@@ -96,12 +98,14 @@ function Shell({ authUser, theme, toggleTheme }) {
   const [album, setAlbum] = useState(null)
   const [review, setReview] = useState(null)
   const [visaOpen, setVisaOpen] = useState(false)
+  const [fromIdea, setFromIdea] = useState(null)
+  const [welcome, setWelcome] = useState(() => !welcomeSeen(db.meId))
   const meUser = db.users[db.meId]
   const pending = pendingCount(db)
   const unread = unreadTotal(db)
   const alerts = unreadNotifs(db)
 
-  const go = (t) => { setTab(t); setReview(null); if (t !== 'chats') setChatId(null) }
+  const go = (t) => { setTab(t); setReview(null); setFromIdea(null); if (t !== 'chats') setChatId(null) }
   const goRequests = () => {
     const t = Object.values(db.trips).find((x) => x.ownerId === db.meId && Object.values(db.requests).some((r) => r.tripId === x.id && r.status === 'pending'))
     setTab('trips'); setReview(t?.id || null)
@@ -118,6 +122,8 @@ function Shell({ authUser, theme, toggleTheme }) {
     },
     openAlbum: (id) => { setSheetTrip(null); setAlbum(id) },
     openVisa: () => { setSheetTrip(null); setVisaOpen(true) },
+    postFromIdea: (id) => { go('post'); setFromIdea(id) },
+    openIdeas: () => { sessionStorage.setItem('tabiyui-discover-view', 'ideas'); setSheetTrip(null); go('discover') },
   }), [db.meId])
 
   // Each screen starts at the top.
@@ -131,6 +137,7 @@ function Shell({ authUser, theme, toggleTheme }) {
     if (link.go === 'requests') return goRequests()
     if (link.go === 'alerts') return go('alerts')
     if (link.go === 'visa') return nav.openVisa()
+    if (link.go === 'ideas') return nav.openIdeas()
   }
   const openLinkRef = useRef(openLink)
   openLinkRef.current = openLink
@@ -192,9 +199,10 @@ function Shell({ authUser, theme, toggleTheme }) {
         </header>
 
         <main className={cn('main', tab === 'chats' && 'main-flush')}>
+          <CheckinBanner />
           {tab === 'discover' && <Discover goPost={() => go('post')} goProfile={() => go('profile')} />}
           {tab === 'travelers' && <Travelers />}
-          {tab === 'post' && <PostTrip onPosted={() => go('trips')} />}
+          {tab === 'post' && <PostTrip key={fromIdea || 'new'} ideaId={fromIdea} onPosted={() => go('trips')} />}
           {tab === 'trips' && <MyTrips key={review || 'trips'} initialReview={review} openChat={nav.openChat} goDiscover={() => go('discover')} goPost={() => go('post')} />}
           {tab === 'chats' && <Chats chatId={chatId} setChatId={(id) => { setChatId(id); setRoomTab('chat') }} roomTab={roomTab} goDiscover={() => go('discover')} />}
           {tab === 'profile' && <Profile authUser={authUser} />}
@@ -214,6 +222,7 @@ function Shell({ authUser, theme, toggleTheme }) {
         {album && <AlbumModal tripId={album} onClose={() => setAlbum(null)} />}
         {visaOpen && <VisaExplorer user={meUser} onClose={() => setVisaOpen(false)} />}
         <CallScreen />
+        {welcome && <Welcome userId={db.meId} onDone={() => setWelcome(false)} />}
         <Toasts />
       </div>
     </NavContext.Provider>

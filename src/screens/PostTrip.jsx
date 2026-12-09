@@ -1,18 +1,23 @@
 import { useState } from 'react'
-import { Minus, Plus, ImagePlus, Check, Trash2, MessageCircle, Venus, ShieldCheck } from 'lucide-react'
+import { Minus, Plus, ImagePlus, Check, Trash2, MessageCircle, Venus, ShieldCheck, Lightbulb } from 'lucide-react'
 import { VIBES, BUDGETS, COVERS, COUNTRIES, countryName } from '../config.js'
-import { createTrip, toast, useDb } from '../store.js'
+import { createTrip, toast, useDb, ideaBecameTrip, fmtWhen } from '../store.js'
+import { IdeaForm } from '../components/Ideas.jsx'
 import { readImage } from '../lib.js'
 import { toPhotoUrl } from '../media.js'
 import CityPicker from '../components/CityPicker.jsx'
 import { Button, Field, Flag, cn } from '../components/ui.jsx'
 import { Cover } from '../components/bits.jsx'
 
-export default function PostTrip({ onPosted }) {
+export default function PostTrip({ onPosted, ideaId }) {
   const db = useDb()
+  const idea = ideaId && db.ideas[ideaId]
+  const [ideaForm, setIdeaForm] = useState(false)
   const isWoman = db.users[db.meId]?.gender === 'woman'
   const [f, setF] = useState({ womenOnly: false, ageMin: '', ageMax: '',
-    destination: '', destLat: null, destLon: null, country: '', start: '', end: '', groupSize: 4,
+    destination: idea?.destination || '', destLat: idea?.lat ?? null, destLon: idea?.lon ?? null, country: idea?.country || '',
+    start: idea?.when && idea.when > new Date().toISOString().slice(0, 7) ? idea.when + '-01' : '', end: '',
+    groupSize: idea ? Math.min(10, Math.max(4, idea.interested.length + 1)) : 4,
     budget: '$$', vibes: [], description: '', cover: COVERS[0], photo: null,
   })
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }))
@@ -31,7 +36,8 @@ export default function PostTrip({ onPosted }) {
     e.preventDefault()
     if (!ok) return
     const id = createTrip({ ...f, destination: f.destination.trim(), description: f.description.trim(), womenOnly: isWoman && f.womenOnly, ageMin: Number(f.ageMin) || null, ageMax: Number(f.ageMax) || null })
-    toast(`${f.destination} is live. Travelers can now swipe on it`, 'rocket')
+    if (idea) ideaBecameTrip(idea.id, id)
+    toast(idea?.interested.length ? `${f.destination} is live. We told the ${idea.interested.length} interested ${idea.interested.length === 1 ? 'person' : 'people'}` : `${f.destination} is live. Travelers can now swipe on it`, 'rocket')
     onPosted(id)
   }
 
@@ -41,6 +47,14 @@ export default function PostTrip({ onPosted }) {
         <h1>Post a trip</h1>
         <p className="muted">Tell people where you're going and find your crew.</p>
       </header>
+      {idea ? (
+        <div className="callout"><Lightbulb size={16} /><span>From your idea{idea.when ? ` for ${fmtWhen(idea.when)}` : ''}. {idea.interested.length ? `${idea.interested.length} interested ${idea.interested.length === 1 ? 'person' : 'people'} will hear about it.` : ''} Pick the dates and post.</span></div>
+      ) : (
+        <button type="button" className="callout callout-btn" onClick={() => setIdeaForm(true)}>
+          <Lightbulb size={16} /><span><span className="strong">No dates yet?</span> Share it as a trip idea and see who wants to come.</span>
+        </button>
+      )}
+      {ideaForm && <IdeaForm onClose={() => setIdeaForm(false)} />}
 
       <div className="card overflow">
         <Cover trip={f} className="post-cover">

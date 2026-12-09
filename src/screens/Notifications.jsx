@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Bell, BellRing, CheckCheck, UserPlus, MessageCircle, Check, X, Users, Plane, Phone, ShieldCheck, Send, Share, Stamp, CalendarClock, ThumbsUp, Heart } from 'lucide-react'
+import { Bell, BellRing, CheckCheck, UserPlus, MessageCircle, Check, X, Users, Plane, Phone, ShieldCheck, Send, Share, Stamp, CalendarClock, ThumbsUp, Heart, Lightbulb, Rocket, Timer } from 'lucide-react'
 import { Avatar, Button, Empty, cn } from '../components/ui.jsx'
 import { useNav } from '../nav.js'
 import { useDb, myNotifications, markAllNotifsRead, markNotifRead, isRemote, toast } from '../store.js'
 import { pushSupport, pushActive, enablePush } from '../push.js'
 
-const ICONS = { request: Send, accepted: Check, declined: X, joined: Users, message: MessageCircle, follow: UserPlus, newTrip: Plane, call: Phone, verified: ShieldCheck, visa: Stamp, tripSoon: CalendarClock, rateCrew: ThumbsUp, review: ThumbsUp, dreamTrip: Heart }
+const ICONS = { request: Send, accepted: Check, declined: X, joined: Users, message: MessageCircle, follow: UserPlus, newTrip: Plane, call: Phone, verified: ShieldCheck, visa: Stamp, tripSoon: CalendarClock, rateCrew: ThumbsUp, review: ThumbsUp, dreamTrip: Heart, ideaInterest: Lightbulb, ideaTrip: Rocket, checkin: Timer }
 
 function ago(t) {
   const s = Math.round((Date.now() - t) / 1000)
@@ -42,6 +42,8 @@ export default function Notifications({ goRequests }) {
     markNotifRead(n.id)
     if (n.type === 'request') return goRequests()
     if (n.type === 'visa') return nav.openVisa()
+    if (n.type === 'ideaInterest') return nav.openIdeas()
+    if (n.type === 'checkin') return
     if (['message', 'joined', 'accepted', 'call', 'tripSoon', 'rateCrew'].includes(n.type) && db.trips[n.tripId]?.members.includes(db.meId)) return nav.openChat(n.tripId)
     if (n.tripId && db.trips[n.tripId]) return nav.openTrip(n.tripId)
     if (['follow', 'review'].includes(n.type) && n.fromId) return nav.openUser(n.type === 'review' ? db.meId : n.fromId)

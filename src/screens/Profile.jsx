@@ -3,6 +3,7 @@ import { Pencil, LogOut, FlaskConical, RotateCcw, ShieldCheck, Phone, Ban, Light
 import ProfileForm from './ProfileForm.jsx'
 import { ProfileView } from './UserProfile.jsx'
 import { Avatar, Button, Field, LogoLoader } from '../components/ui.jsx'
+import { CheckinCard } from '../components/Safety.jsx'
 import { MediaImg, Modal } from '../components/kit.jsx'
 import { VisaCard } from '../components/Visa.jsx'
 import { shareLink } from '../nav.js'
@@ -184,6 +185,8 @@ function SafetyCenter({ db, user }) {
         </div>
         <Button size="sm" variant="outline" disabled={!contact.name.trim() || !contact.phone.trim()}>Save contact</Button>
       </form>
+      <p className="muted small">To send them a trip's details, open the trip's chat and go to Getting there.</p>
+      <CheckinCard />
       {blocked.length > 0 && (
         <div className="stack-sm">
           <span className="strong small"><Ban size={14} /> Blocked</span>
