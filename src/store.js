@@ -59,8 +59,16 @@ const emptyDb = () => ({
   notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {},
 })
 
-setErrorHandler((label) => toast(label === 'update trip' || label === 'send message'
-  ? "That didn't save. Check your connection and try again." : `Couldn't ${label}. Please try again.`, 'x'))
+let lastLimitToast = 0
+setErrorHandler((label, e) => {
+  if (String(e?.message || '').includes('rate_limit')) {
+    if (Date.now() - lastLimitToast < 10000) return
+    lastLimitToast = Date.now()
+    return toast("You're going a bit fast. Take a short break and try again in a few minutes.", 'x')
+  }
+  toast(label === 'update trip' || label === 'send message'
+    ? "That didn't save. Check your connection and try again." : `Couldn't ${label}. Please try again.`, 'x')
+})
 
 async function startRemote(authUser) {
   stopRemote()

@@ -1,11 +1,11 @@
-import { useState } from 'react'
-import { Pencil, LogOut, FlaskConical, RotateCcw, ShieldCheck, Phone, Ban, Lightbulb, Check, X, Flag as FlagIcon } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Pencil, LogOut, FlaskConical, RotateCcw, ShieldCheck, Phone, Ban, Lightbulb, Check, X, Flag as FlagIcon, Trash2, Loader2, BarChart3, RefreshCw } from 'lucide-react'
 import ProfileForm from './ProfileForm.jsx'
 import { ProfileView } from './UserProfile.jsx'
 import { Avatar, Button, Field } from '../components/ui.jsx'
-import { MediaImg } from '../components/kit.jsx'
+import { MediaImg, Modal } from '../components/kit.jsx'
 import { SAFETY_TIPS } from '../config.js'
-import { signOut } from '../auth.js'
+import { signOut, deleteAccount, supabase } from '../auth.js'
 import { useDb, isRemote, switchUser, resetDemo, verificationOf, setEmergencyContact, blockedBy, unblockUser, reviewVerification, toast } from '../store.js'
 
 export default function Profile({ authUser }) {
@@ -20,9 +20,135 @@ export default function Profile({ authUser }) {
       <div className="page page-narrow page-tail">
         <SafetyCenter db={db} user={user} />
         <Button variant="outline" className="w-full" onClick={signOut}><LogOut size={16} />Sign out{authUser?.email ? ` (${authUser.email})` : ''}</Button>
+        <DeleteAccount />
+        {db.isAdmin && isRemote() && <UsageStats />}
         {db.isAdmin && <SafetyTeam db={db} />}
         {import.meta.env.DEV && !isRemote() && <DevBox db={db} />}
       </div>
+    </>
+  )
+}
+
+const SERIES = [
+  { key: 'active', label: 'Active people' },
+  { key: 'signups', label: 'Sign-ups' },
+  { key: 'trips', label: 'New trips' },
+  { key: 'messages', label: 'Messages' },
+]
+const fmtDay = (d) => new Date(d + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+
+// Admin-only counts from the admin_stats() database function. No personal details.
+function UsageStats() {
+  const [s, setS] = useState(null)
+  const [err, setErr] = useState(false)
+  const [series, setSeries] = useState('active')
+  const [hover, setHover] = useState(null)
+  const load = () => {
+    setErr(false)
+    supabase.rpc('admin_stats').then(({ data, error }) => { if (error) { console.error(error); setErr(true) } else setS(data) })
+  }
+  useEffect(load, [])
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—')
+  const tiles = s && [
+    ['People', s.people, `+${s.people7} this week`],
+    ['Active today', s.active1, `${s.active7} this week · ${s.active30} this month`],
+    ['Verified', s.verified, `${s.pending} waiting`],
+    ['Trips', s.trips, `${s.upcoming} upcoming · +${s.trips7} this week`],
+    ['Join requests', s.requests, `${pct(s.accepted, s.requests)} accepted`],
+    ['Messages', s.messages7, 'this week'],
+    ['Alerts on', s.alertsOn, `${pct(s.alertsOn, s.profiles)} of profiles`],
+    ['Open reports', s.openReports, s.openReports ? 'needs a look' : 'all clear'],
+  ]
+  const days = s?.daily || []
+  const max = Math.max(1, ...days.map((d) => d[series]))
+  const cur = SERIES.find((x) => x.key === series)
+  return (
+    <div className="card card-pad dev-box stats">
+      <div className="dev-title stats-head"><BarChart3 size={16} />Usage
+        <button className="icon-btn" aria-label="Refresh" onClick={load}><RefreshCw size={14} /></button>
+      </div>
+      {err ? <p className="muted small">Couldn't load the numbers. Try refresh.</p> : !s ? <p className="muted small"><Loader2 size={14} className="spin" /> Loading…</p> : (
+        <>
+          <div className="stat-grid">
+            {tiles.map(([label, value, sub]) => (
+              <div key={label} className="stat-tile">
+                <span className="stat-label">{label}</span>
+                <span className="stat-value">{value.toLocaleString()}</span>
+                <span className="stat-sub">{sub}</span>
+              </div>
+            ))}
+          </div>
+          <div className="stat-chart">
+            <div className="seg" role="tablist" aria-label="Chart">
+              {SERIES.map((x) => <button key={x.key} role="tab" aria-selected={series === x.key} className={series === x.key ? 'on' : ''} onClick={() => setSeries(x.key)}>{x.label}</button>)}
+            </div>
+            <div className="chart-title">{cur.label} per day · last 14 days</div>
+            <div className="bars" onMouseLeave={() => setHover(null)}>
+              {days.map((d, i) => (
+                <div key={d.day} className="bar-hit" onMouseEnter={() => setHover(i)} onTouchStart={() => setHover(i)} aria-label={`${fmtDay(d.day)}: ${d[series]}`}>
+                  <div className="bar" style={{ height: d[series] ? `${Math.max(3, (d[series] / max) * 100)}%` : 0 }} />
+                </div>
+              ))}
+              {hover != null && days[hover] && (
+                <div className="bar-tip" style={{ left: `${Math.min(85, Math.max(15, ((hover + 0.5) / days.length) * 100))}%` }}>
+                  <b>{days[hover][series]}</b> {cur.label.toLowerCase()}<span>{fmtDay(days[hover].day)}</span>
+                </div>
+              )}
+            </div>
+            <div className="bar-axis"><span>{days[0] && fmtDay(days[0].day)}</span><span>max {max}</span><span>Today</span></div>
+            <details className="stat-table">
+              <summary>Show as table</summary>
+              <table>
+                <thead><tr><th>Day</th>{SERIES.map((x) => <th key={x.key}>{x.label}</th>)}</tr></thead>
+                <tbody>{[...days].reverse().map((d) => <tr key={d.day}><td>{fmtDay(d.day)}</td>{SERIES.map((x) => <td key={x.key}>{d[x.key]}</td>)}</tr>)}</tbody>
+              </table>
+            </details>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function DeleteAccount() {
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const close = () => { if (!busy) { setOpen(false); setTyped('') } }
+  async function run() {
+    setBusy(true)
+    try {
+      await deleteAccount()
+    } catch (e) {
+      console.error(e)
+      toast("Couldn't delete your account. Check your connection and try again.", 'x')
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <button className="link-danger" onClick={() => setOpen(true)}><Trash2 size={15} />Delete my account</button>
+      <Modal open={open} onClose={close} title="Delete your account?" size="sm" footer={
+        <>
+          <Button variant="outline" onClick={close} disabled={busy}>Keep my account</Button>
+          <Button variant="destructive" disabled={typed.trim().toUpperCase() !== 'DELETE' || busy} onClick={run}>
+            {busy ? <><Loader2 size={15} className="spin" />Deleting…</> : 'Delete forever'}
+          </Button>
+        </>
+      }>
+        <div className="stack-sm">
+          <p>This can't be undone. We'll permanently delete:</p>
+          <ul className="plain-list">
+            <li>Your profile, photos and trip albums</li>
+            <li>Your selfie and ID from verification</li>
+            <li>Your messages, requests, follows and saved trips</li>
+          </ul>
+          <p className="muted small">Trips you host that have other people in the crew pass to the next person who joined, so their plans and chat carry on. Trips with only you are deleted.</p>
+          <Field label="Type DELETE to confirm">
+            <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="DELETE" autoCapitalize="characters" autoComplete="off" />
+          </Field>
+        </div>
+      </Modal>
     </>
   )
 }

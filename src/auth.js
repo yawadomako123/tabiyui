@@ -29,6 +29,20 @@ export function devPreviewSignIn() {
   window.dispatchEvent(new Event('tabiyui-auth'))
 }
 
+// Permanently deletes the signed-in account: photos, selfie and ID, profile, messages, everything.
+// Trips you host with other people in the crew pass to the next person who joined.
+export async function deleteAccount() {
+  if (!supabase || localStorage.getItem(DEV_KEY)) { // local preview: just wipe this device's demo data
+    localStorage.removeItem('tabiyui-db-v3')
+    return signOut()
+  }
+  await disablePush()
+  const { data, error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } })
+  if (error || !data?.deleted) throw error || new Error(data?.error || 'Delete failed')
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+  window.dispatchEvent(new Event('tabiyui-auth'))
+}
+
 export async function signOut() {
   localStorage.removeItem(DEV_KEY)
   if (supabase) { await disablePush(); await supabase.auth.signOut() }
