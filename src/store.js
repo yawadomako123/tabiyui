@@ -79,7 +79,7 @@ async function startRemote(authUser) {
   emit()
 }
 function stopRemote() {
-  unsubscribe?.(); unsubscribe = null
+  unsubscribe?.(); unsubscribe = null; activeCall = null
   remoteId = null; shadow = null
 }
 export function retrySession(authUser) { startRemote(authUser) }
@@ -109,6 +109,10 @@ function applyRemote(table, { eventType, new: row, old }) {
     } else {
       const t = toTrip(row), before = db.trips[t.id]
       put('trips', t.id, t)
+      if (t.call && t.call.id !== before?.call?.id && t.call.startedBy !== meId && t.members.includes(meId)) {
+        notify(meId, { type: 'call', tripId: t.id, userId: t.call.startedBy, text: `${db.users[t.call.startedBy]?.name || 'Someone'} started a ${t.call.kind} call in ${t.destination}` })
+      }
+      if (activeCall?.tripId === t.id && t.call?.id !== activeCall.callId) activeCall = null
       // Just joined: fetch the chat history you couldn't see before.
       if (t.members.includes(meId) && !before?.members.includes(meId)) {
         loadTripMessages(t.id).then((list) => {
@@ -276,7 +280,11 @@ export const albums = (d = db) => Object.values(d.trips)
   .filter((t) => isPast(t) && t.photos?.length && !isBlockedPair(d.meId, t.ownerId, d))
   .sort((a, b) => Math.max(...b.photos.map((p) => p.createdAt)) - Math.max(...a.photos.map((p) => p.createdAt)))
 
-export const myCall = (d = db) => Object.values(d.trips).find((t) => t.call?.joined.includes(d.meId))
+// Signed in, the call you're on is tracked on this device (who else is on it comes from live presence,
+// see rtc.js), so two people joining at the same moment can't overwrite each other.
+let activeCall = null // { tripId, callId }
+export const inCall = (trip, d = db) => !!trip?.call && (remoteId ? activeCall?.callId === trip.call.id : trip.call.joined.includes(d.meId))
+export const myCall = (d = db) => Object.values(d.trips).find((t) => inCall(t, d))
 
 // ---------- notifications ----------
 let viewing = null
@@ -604,6 +612,7 @@ export function startCall(tripId, kind) {
   if (!canPost(trip)) return
   if (trip.call) return joinCall(tripId)
   beginCall(trip, db.meId, kind)
+  if (remoteId) activeCall = { tripId, callId: db.trips[tripId].call.id }
   commit()
 }
 function beginCall(trip, userId, kind) {
@@ -620,15 +629,19 @@ function beginCall(trip, userId, kind) {
 }
 export function joinCall(tripId) {
   const trip = db.trips[tripId]
-  if (!trip?.call || trip.call.joined.includes(db.meId)) return
-  setTrip(tripId, { call: { ...trip.call, joined: [...trip.call.joined, db.meId] } })
+  if (!trip?.call || inCall(trip)) return
+  if (remoteId) activeCall = { tripId, callId: trip.call.id }
+  if (!trip.call.joined.includes(db.meId)) setTrip(tripId, { call: { ...trip.call, joined: [...trip.call.joined, db.meId] } })
   commit()
 }
-export function leaveCall(tripId) {
+// othersOnCall: people still connected (from live presence); the last one out ends the call.
+export function leaveCall(tripId, othersOnCall = null) {
   const trip = db.trips[tripId]
-  if (!trip?.call) return
+  activeCall = null
+  if (!trip?.call) return commit()
   const joined = trip.call.joined.filter((id) => id !== db.meId)
-  if (!joined.some((id) => !db.users[id]?.isBot)) endCall(trip)
+  const anyoneLeft = othersOnCall ? othersOnCall.length > 0 : joined.some((id) => !db.users[id]?.isBot)
+  if (!anyoneLeft) endCall(trip)
   else setTrip(tripId, { call: { ...trip.call, joined } })
   commit()
 }

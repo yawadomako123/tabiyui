@@ -84,9 +84,15 @@ Without signing in, `npm run dev` offers a local-only preview with demo traveler
    `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`
    Admins see a **Safety team** panel on their profile to approve identity checks and read reports.
 
+### Calls
+Voice and video calls connect phones directly (WebRTC; `src/rtc.js`). Supabase Realtime only carries the
+setup messages and who is on the call; audio and video never pass through it. Only members of the trip's
+crew are connected. Up to about 6 people per call works well. Most networks connect with the free STUN
+servers built in; strict networks (some mobile carriers, offices) also need a TURN relay. Add
+`VITE_TURN_URLS`, `VITE_TURN_USERNAME` and `VITE_TURN_CREDENTIAL` in Vercel (for example from Metered or
+Cloudflare) and redeploy.
+
 ### Not built yet
-- **Calls:** the call screen shows who joined; live audio/video between phones needs WebRTC over
-  Supabase Realtime, plus a TURN server (for example Metered or Twilio, which need keys) for strict networks.
 - **Push notifications while the app is closed:** need VAPID keys and a small server function.
   In-app and background-tab notifications work now.
 - **Automatic ID checks:** a KYC provider (Smile ID, Persona, Veriff; paid) can replace manual review.

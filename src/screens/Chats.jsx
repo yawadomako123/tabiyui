@@ -15,7 +15,7 @@ import { readImage } from '../lib.js'
 import { useNav } from '../nav.js'
 import {
   useDb, messagesFor, canChat, spotsLeft, sendMessage, sendMedia, markRead, unreadCount, msgPreview,
-  setViewing, startCall, joinCall, isBlockedPair, toast,
+  setViewing, startCall, joinCall, inCall, isBlockedPair, toast,
 } from '../store.js'
 
 // On wide screens the list and the open chat sit side by side.
@@ -149,7 +149,7 @@ function ChatRoom({ tripId, initialTab, back }) {
         <Button variant="ghost" size="icon" disabled={!open} onClick={() => call('voice')} aria-label="Start a voice call"><Phone size={18} /></Button>
         <Button variant="ghost" size="icon" disabled={!open} onClick={() => call('video')} aria-label="Start a video call"><Video size={18} /></Button>
       </header>
-      {trip.call && !trip.call.joined.includes(db.meId) && (
+      {trip.call && !inCall(trip, db) && (
         <div className="call-banner">
           <PhoneIncoming size={16} />
           <span className="grow">{db.users[trip.call.startedBy]?.name} started a {trip.call.kind} call · {trip.call.joined.length} in it</span>
@@ -238,7 +238,7 @@ function Bubble({ m, db, trip, onPhoto }) {
     return (
       <div className="bubble bubble-call">
         <Icon size={16} /><span>{m.callKind === 'video' ? 'Video' : 'Voice'} call {live ? 'in progress' : 'ended'}</span>
-        {live && !trip.call.joined.includes(db.meId) && <Button size="sm" onClick={() => joinCall(trip.id)}>Join</Button>}
+        {live && !inCall(trip, db) && <Button size="sm" onClick={() => joinCall(trip.id)}>Join</Button>}
       </div>
     )
   }
