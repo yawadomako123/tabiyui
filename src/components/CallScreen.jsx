@@ -6,6 +6,7 @@ import { Mic, MicOff, Video, VideoOff, PhoneOff, Users, Phone, X, Loader2 } from
 import { Avatar, cn } from './ui.jsx'
 import { useDb, myCall, leaveCall, joinCall, inCall, isRemote } from '../store.js'
 import { useCallMesh } from '../rtc.js'
+import { startRingtone, startRingback } from '../sounds.js'
 
 export default function CallScreen() {
   const db = useDb()
@@ -21,6 +22,8 @@ function IncomingCall({ db }) {
   useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(id) }, [])
   const trip = Object.values(db.trips).find((t) => t.call && t.members.includes(db.meId) && t.call.startedBy !== db.meId
     && !inCall(t, db) && !dismissed.has(t.call.id) && Date.now() - t.call.startedAt < 120000)
+  const ringingId = trip?.call.id
+  useEffect(() => { if (ringingId) return startRingtone() }, [ringingId])
   if (!trip) return null
   const who = db.users[trip.call.startedBy]
   return createPortal(
@@ -87,6 +90,9 @@ function Call({ trip, db }) {
   const secs = Math.floor((now - call.startedAt) / 1000)
   const waiting = trip.members.filter((id) => id !== db.meId && !others.includes(id))
   const leave = () => leaveCall(trip.id, remote ? present : null)
+  // You started the call and nobody has joined yet: play a soft ringback for up to a minute.
+  const ringback = call.startedBy === db.meId && others.length === 0 && secs < 60
+  useEffect(() => { if (ringback) return startRingback() }, [ringback])
 
   return (
     <div className="call" role="dialog" aria-label={`${trip.destination} crew call`}>

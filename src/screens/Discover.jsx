@@ -43,7 +43,7 @@ export default function Discover({ goPost, goProfile }) {
       <header className="page-head row-head">
         <div>
           <h1>Discover</h1>
-          <p className="muted">{count} trip{count === 1 ? '' : 's'} {view === 'swipe' ? 'looking for travelers' : 'on the map'}</p>
+          <p className="muted">{count} trip{count === 1 ? '' : 's'}<span className="hide-sm"> {view === 'swipe' ? 'looking for travelers' : 'on the map'}</span></p>
         </div>
         <div className="tabs-list" role="tablist" aria-label="View">
           <button role="tab" aria-selected={view === 'swipe'} className={cn(view === 'swipe' && 'on')} onClick={() => setView('swipe')}><Layers size={14} />Swipe</button>
@@ -62,8 +62,8 @@ export default function Discover({ goPost, goProfile }) {
           <Search size={16} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search destinations" aria-label="Search destinations" />
         </div>
-        <Button variant={nFilters ? 'default' : 'outline'} size="sm" className="filter-btn" onClick={() => setShowFilters(true)}>
-          <SlidersHorizontal size={15} />Filters{nFilters > 0 && <span className="count">{nFilters}</span>}
+        <Button variant={nFilters ? 'default' : 'outline'} size="sm" className="filter-btn" aria-label="Filters" onClick={() => setShowFilters(true)}>
+          <SlidersHorizontal size={15} /><span className="hide-sm">Filters</span>{nFilters > 0 && <span className="count">{nFilters}</span>}
         </Button>
       </div>
 

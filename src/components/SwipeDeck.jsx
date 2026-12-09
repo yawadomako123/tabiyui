@@ -28,18 +28,30 @@ export default function SwipeDeck({ items, renderCard, onSwipe, onUndo, rightLab
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // Only a sideways swipe moves the card; an up/down swipe scrolls the card's text instead.
   const onDown = (e) => {
-    if (e.target.closest('button, a')) return
-    start.current = { x: e.clientX, y: e.clientY }
-    e.currentTarget.setPointerCapture(e.pointerId)
-    setDrag({ x: 0, y: 0, active: true })
+    if (e.target.closest('button, a, input, textarea, select') || leaving) return
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, dir: null, el: e.currentTarget }
   }
-  const onMove = (e) => start.current && setDrag({ x: e.clientX - start.current.x, y: e.clientY - start.current.y, active: true })
+  const onMove = (e) => {
+    const s = start.current
+    if (!s || e.pointerId !== s.id) return
+    const dx = e.clientX - s.x, dy = e.clientY - s.y
+    if (!s.dir) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+      s.dir = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      if (s.dir === 'y') { start.current = null; return }
+      try { s.el.setPointerCapture(s.id) } catch {}
+    }
+    s.dx = dx
+    setDrag({ x: dx, y: dy, active: true })
+  }
   const onUp = () => {
-    if (!start.current) return
+    const s = start.current
     start.current = null
-    if (drag.x > 110) fling('right')
-    else if (drag.x < -110) fling('left')
+    if (!s?.dir) return
+    if (s.dx > 90) fling('right')
+    else if (s.dx < -90) fling('left')
     else setDrag({ x: 0, y: 0, active: false })
   }
 
@@ -47,7 +59,7 @@ export default function SwipeDeck({ items, renderCard, onSwipe, onUndo, rightLab
 
   const x = leaving === 'right' ? 700 : leaving === 'left' ? -700 : drag.x
   const style = {
-    transform: `translate(${x}px, ${drag.y * 0.25}px) rotate(${x / 20}deg)`,
+    transform: `translate(${x}px, ${drag.y * 0.08}px) rotate(${x / 22}deg)`,
     transition: drag.active && !leaving ? 'none' : 'transform .26s cubic-bezier(.2,.8,.2,1)',
   }
   const yes = Math.max(0, Math.min(1, x / 110))

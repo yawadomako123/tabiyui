@@ -51,13 +51,22 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { height: 100%; }
+/* The page itself never scrolls, bounces or slides sideways; only the app's own areas scroll.
+   This stops the whole screen being dragged around on phones (pull-to-refresh, rubber-banding). */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#root { height: var(--app-h, 100%); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding-top: env(safe-area-inset-top); /* below the iPhone status bar when opened from the Home Screen */ }
+body { touch-action: manipulation; /* no double-tap zoom */ }
+img, video, canvas { max-width: 100%; }
 body {
   margin: 0; background: var(--background); color: var(--foreground);
   font-family: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* iPhone zooms the whole page when you tap a text box under 16px; keep them at 16px on phones. */
+@media (max-width: 899px) { input, select, textarea, .input { font-size: 16px !important; } }
 button { cursor: pointer; }
 h1, h2, h3 { letter-spacing: -.025em; line-height: 1.2; margin: 0; }
 h1 { font-size: 1.6rem; font-weight: 650; }
@@ -215,7 +224,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .sidebar { display: none; }
 .topbar { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 1rem; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--background) 85%, transparent); backdrop-filter: blur(10px); flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: .6rem; font-weight: 650; font-size: 1.05rem; letter-spacing: -.02em; }
-.main { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.main { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .main-flush { overflow: hidden; display: flex; }
 .bottom-nav { display: flex; justify-content: space-around; align-items: center; height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--border); background: var(--background); flex-shrink: 0; }
 .bn-item { flex: 1; height: 100%; background: none; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted-foreground); font-size: .68rem; font-weight: 500; }
@@ -258,7 +267,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .page-deck { height: 100%; max-width: 560px; padding-bottom: 1rem; }
 .deck { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .deck-stack { flex: 1; position: relative; min-height: 380px; }
-.deck-card { position: absolute; inset: 0; border-radius: 18px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-lg); overflow: hidden; touch-action: none; user-select: none; }
+.deck-card { position: absolute; inset: 0; border-radius: 18px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-lg); overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .deck-card-top { cursor: grab; z-index: 2; }
 .deck-card-top:active { cursor: grabbing; }
 .deck-card-behind { transform: scale(.955) translateY(14px); opacity: .55; }
@@ -278,7 +287,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 
 .trip-card { height: 100%; display: flex; flex-direction: column; }
 .cover { background-size: cover !important; background-position: center !important; color: #fff; position: relative; }
-.trip-cover { flex: 0 0 40%; min-height: 150px; padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; }
+.trip-cover { flex: 0 0 auto; min-height: max(150px, 40%); padding: 1rem; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; }
 .trip-cover::after, .person-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,.35)); pointer-events: none; }
 .cover-title { position: relative; z-index: 1; display: flex; flex-direction: column; gap: .2rem; }
 .cover-title h2 { font-size: 2rem; font-weight: 700; text-shadow: 0 1px 12px rgba(0,0,0,.25); }
@@ -288,7 +297,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .person-cover > * { position: relative; z-index: 1; }
 .person-cover h2 { font-size: 1.6rem; margin-top: .4rem; }
 .person-cover p { display: flex; align-items: center; gap: .3rem; opacity: .9; }
-.trip-body { flex: 1; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .8rem; overflow-y: auto; }
+.trip-body { flex: 1; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .8rem; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .meta-row { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted-foreground); }
 .meta-row > span { display: inline-flex; align-items: center; gap: .35rem; }
 .spots { color: var(--accent-foreground) !important; font-weight: 600; }
@@ -349,7 +358,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 }
 
 .room { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--surface); }
-.room-head { display: flex; align-items: center; gap: .7rem; padding: .7rem 1rem; padding-top: calc(.7rem + env(safe-area-inset-top)); border-bottom: 1px solid var(--border); background: var(--background); }
+.room-head { display: flex; align-items: center; gap: .7rem; padding: .7rem 1rem; border-bottom: 1px solid var(--border); background: var(--background); }
 .room-members { display: flex; flex-direction: column; align-items: flex-end; gap: .15rem; }
 .room-members .xsmall { display: flex; align-items: center; gap: .2rem; }
 @media (max-width: 420px) { .room-members .members { display: none; } }
@@ -508,7 +517,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .cover-badges { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
 
 /* ---------- photo viewer ---------- */
-.lightbox { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.92); display: grid; place-items: center; padding: 3.5rem 1rem 1rem; }
+.lightbox { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.92); display: grid; place-items: center; padding: calc(3.5rem + env(safe-area-inset-top)) 1rem 1rem; overscroll-behavior: contain; }
 .lightbox figure { margin: 0; max-width: min(1000px, 100%); display: flex; flex-direction: column; gap: .7rem; }
 .lightbox img { max-width: 100%; max-height: calc(100dvh - 9rem); object-fit: contain; border-radius: 10px; display: block; margin: 0 auto; }
 .lightbox figcaption { color: #e4e4e7; display: flex; gap: .55rem; align-items: center; font-size: .9rem; }
@@ -690,7 +699,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 @media (max-width: 420px) { .plan-form-row { grid-template-columns: 1fr; } .plan-time { min-width: 70px; } }
 
 /* ---------- calls ---------- */
-.call { position: fixed; inset: 0; z-index: 110; background: #0b0b0f; color: #fafafa; display: flex; flex-direction: column; padding: 1rem 1rem calc(1.2rem + env(safe-area-inset-bottom)); gap: .8rem; }
+.call { position: fixed; inset: 0; z-index: 110; background: #0b0b0f; color: #fafafa; display: flex; flex-direction: column; padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1.2rem + env(safe-area-inset-bottom)); gap: .8rem; }
 .call-head { display: flex; justify-content: space-between; align-items: center; }
 .call-sub { color: #a1a1aa; font-size: .85rem; display: flex; align-items: center; gap: .3rem; }
 .call-grid { flex: 1; display: grid; gap: .6rem; grid-template-columns: 1fr 1fr; min-height: 0; }
@@ -730,3 +739,81 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 @keyframes incoming-in { from { opacity: 0; transform: translate(-50%, -12px); } }
 @keyframes ring { 0%, 100% { box-shadow: 0 0 0 0 rgba(22,163,74,.6); } 50% { box-shadow: 0 0 0 8px rgba(22,163,74,0); } }
 @media (prefers-reduced-motion: reduce) { .incoming-call, .call-btn.accept { animation: none; } }
+
+/* ---------- phone polish ---------- */
+/* Scroll areas keep their scrolling to themselves instead of dragging the page behind them. */
+.chat-list, .msgs, .combo-list, .room-scroll, .modal-body, .map-list, .people-row, .room-tabs { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.people-row, .room-tabs { overscroll-behavior-x: contain; scrollbar-width: none; }
+.people-row::-webkit-scrollbar, .room-tabs::-webkit-scrollbar { display: none; }
+/* Long words, links and names wrap instead of pushing the screen sideways. */
+.page, .card, .modal-body, .msgs { overflow-wrap: break-word; min-width: 0; }
+.grow, .min0 { min-width: 0; }
+
+/* Discover on phones: compact controls so the card and its Skip/Join buttons fit on one screen, no page scroll. */
+@media (max-width: 600px) {
+  .hide-sm { display: none; }
+  .page-deck, .page-map { gap: .65rem; padding-top: .85rem; }
+  .page-deck { padding-bottom: .5rem; }
+  .page-deck > .page-head, .page-map > .page-head { flex-wrap: nowrap; align-items: center; }
+  .page-deck > .page-head h1, .page-map > .page-head h1 { font-size: 1.4rem; }
+  .page-deck > .page-head p, .page-map > .page-head p { font-size: .8rem; }
+  .page-deck > .page-head .tabs-list, .page-map > .page-head .tabs-list { flex-shrink: 0; }
+  .discover-tools { display: grid; grid-template-columns: 1fr auto; gap: .5rem; }
+  .discover-tools .tabs-list { grid-column: 1 / -1; order: 2; }
+  .discover-tools .tabs-list button { height: 30px; }
+  .discover-tools .search { height: 40px; }
+  .discover-tools .filter-btn { height: 40px; min-width: 40px; padding: 0 .7rem; }
+  .deck-stack { min-height: 300px; }
+  .deck-actions { padding: .7rem 0 0; gap: 1rem; }
+  .round-no, .round-yes { width: 56px; height: 56px; }
+}
+@media (max-width: 600px) {
+  /* Main form buttons: full width and easy to reach with a thumb. */
+  .form-actions { flex-direction: column-reverse; align-items: stretch; }
+  .form-actions > .btn, .form-actions > button { width: 100%; height: 46px; justify-content: center; font-size: 1rem; }
+}
+/* iPhone date fields keep a fixed inner width and can poke out of their box. */
+input[type='date'], input[type='time'] { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
+input[type='date']::-webkit-date-and-time-value { text-align: left; }
+@media (max-width: 600px) {
+  .room-head { padding: .55rem .6rem; }
+  .room-head .chat-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .room-head .room-members { display: none; } /* the crew is one tap away in the trip details */
+  .room-trip { min-width: 0; flex: 1; }
+  /* Messages show at the top on phones so they never cover the swipe buttons or the message box. */
+  .toasts { top: calc(64px + env(safe-area-inset-top)); bottom: auto; }
+  /* Trips tabs share the width instead of running off the edge. */
+  .page > .tabs-list { display: flex; width: 100%; align-self: stretch; }
+  .page > .tabs-list button { flex: 1; justify-content: center; padding: 0 .35rem; gap: .3rem; font-size: .82rem; }
+}
+/* Profile header: the verified tick sits right after the name, even when the name wraps. */
+.profile-id h1 { display: block; overflow-wrap: break-word; }
+.profile-id h1 > * { display: inline-flex; vertical-align: -3px; margin-left: .35rem; }
+@media (max-width: 600px) {
+  /* Photo overlaps the banner with the buttons beside it; name, age and city get their own row below. */
+  .profile-body { display: grid; grid-template-columns: auto 1fr; align-items: end; gap: .9rem .75rem; margin-top: -44px; padding: 0 1rem; }
+  .profile-body > .avatar, .profile-body > :first-child { grid-column: 1; grid-row: 1; }
+  .profile-edit { grid-column: 2; grid-row: 1; justify-self: end; margin-bottom: .15rem; flex-wrap: wrap; justify-content: flex-end; }
+  .profile-id { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding: 0; }
+  .profile-id h1 { font-size: 1.35rem; line-height: 1.25; }
+  .profile-id p { margin-top: .2rem; }
+  .profile-bio, .profile-vibes { padding-left: 1rem; padding-right: 1rem; }
+}
+@media (max-width: 600px) {
+  .msg { max-width: 86%; }
+  .msgs { padding: .8rem .75rem; }
+  .feed-where { display: flex; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .feed-foot { gap: .45rem; }
+  .feed-foot > .muted { white-space: nowrap; }
+  .feed-foot .btn { padding: 0 .5rem; white-space: nowrap; }
+}
+/* Short phones (iPhone SE and similar): the card shrinks so Skip/Join always stay on screen. */
+@media (max-width: 600px) and (max-height: 700px) {
+  .deck-stack { min-height: 190px; }
+  .trip-cover { min-height: 0; padding: .8rem; gap: .5rem; }
+  .cover-title h2 { font-size: 1.6rem; }
+  .page-deck, .page-map { padding-top: .6rem; gap: .5rem; }
+  .page-deck > .page-head h1 { font-size: 1.25rem; }
+  .deck-actions { padding-top: .5rem; }
+  .round-no, .round-yes { width: 50px; height: 50px; }
+}

@@ -4,6 +4,7 @@
 // lives in localStorage with demo travelers that react to what you do.
 import { useSyncExternalStore } from 'react'
 import { resumePush, pushActive } from './push.js'
+import { playChime } from './sounds.js'
 import { seedDb, NEW_TRIP_IDEAS } from './seed.js'
 import { loadAll, loadTripMessages, syncOut, subscribe, reviewRemote, setErrorHandler,
   toUser, toTrip, toRequest, toMessage, toNotification, toVerification } from './sync.js'
@@ -150,7 +151,7 @@ function applyRemote(table, { eventType, new: row, old }) {
       const n = toNotification(row)
       db.notifications = [n, ...db.notifications].sort((x, y) => y.createdAt - x.createdAt)
       shadow.notifications = [n, ...shadow.notifications].sort((x, y) => y.createdAt - x.createdAt)
-      if (!known) { toast(n.text, 'bell'); systemAlert(n.text) }
+      if (!known) { toast(n.text, 'bell'); systemAlert(n.text); if (!document.hidden) playChime() }
     }
   }
   commit()
@@ -299,6 +300,7 @@ export const unreadNotifs = (d = db) => myNotifications(d).filter((n) => !n.read
 function notify(userId, n) {
   const u = db.users[userId]
   if (!u || u.isBot) return
+  if (userId === db.meId && n.type !== 'call' && !document.hidden) playChime() // calls ring instead
   if (n.type === 'message') {
     const ex = db.notifications.find((x) => x.userId === userId && x.type === 'message' && x.tripId === n.tripId && !x.read)
     if (ex) {
@@ -318,8 +320,8 @@ function notify(userId, n) {
 function systemAlert(body) {
   try {
     if (pushActive() || typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return
-    if (navigator.serviceWorker?.controller) navigator.serviceWorker.ready.then((r) => r.showNotification(APP_NAME, { body, icon: '/icon.svg' }))
-    else new Notification(APP_NAME, { body, icon: '/icon.svg' })
+    if (navigator.serviceWorker?.controller) navigator.serviceWorker.ready.then((r) => r.showNotification(APP_NAME, { body, icon: '/icon-192.png' }))
+    else new Notification(APP_NAME, { body, icon: '/icon-192.png' })
   } catch {}
 }
 

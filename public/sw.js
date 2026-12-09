@@ -1,4 +1,4 @@
-const CACHE = 'tabiyui-v2'
+const CACHE = 'tabiyui-v3'
 self.addEventListener('install', () => { self.skipWaiting() })
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
@@ -22,8 +22,8 @@ self.addEventListener('push', (e) => {
     if (!p.urgent && wins.some((w) => w.focused && w.visibilityState === 'visible')) return
     await self.registration.showNotification(p.title || 'Tabiyui', {
       body: p.body || '',
-      icon: '/icon.svg',
-      badge: '/icon.svg',
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
       tag: p.tag,
       renotify: !!p.tag,
       requireInteraction: !!p.urgent,
