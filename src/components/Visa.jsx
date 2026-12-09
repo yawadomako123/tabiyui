@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { CheckCircle2, PlaneLanding, Smartphone, Laptop, FileWarning, Ban, Home, Search, ExternalLink, Stamp, History, Loader2 } from 'lucide-react'
 import { Modal } from './kit.jsx'
-import { Avatar, Flag, cn } from './ui.jsx'
+import { Avatar, Flag, LogoLoader, cn } from './ui.jsx'
 import { useNav } from '../nav.js'
 import { PASSPORTS, nameOf, passportOf, useVisa, visaOf, visaText, KINDS, HINTS } from '../visa.js'
 
@@ -94,7 +94,7 @@ export function VisaExplorer({ user, onClose }) {
             {PASSPORTS.map(([c, n]) => <option key={c} value={c}>{n} passport</option>)}
           </select>
         </label>
-        {visa.loading && <p className="muted small"><Loader2 size={14} className="spin" /> Loading visa rules…</p>}
+        {visa.loading && <LogoLoader size={36} inline label="Loading visa rules…" />}
         {visa.error && <p className="muted small">Couldn't load visa rules. Check your connection and try again.</p>}
         {visa.rules && <>
           <div className="visa-summary">

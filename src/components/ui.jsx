@@ -82,6 +82,23 @@ export function GoogleIcon({ size = 18 }) {
   )
 }
 
+// The logo as a loader: the two rings spin, slide into each other and back, and trace a moving arc.
+export function LogoLoader({ size = 56, label, inline = false }) {
+  return (
+    <div className={inline ? 'logo-loader logo-loader-inline' : 'logo-loader'} role="status" aria-live="polite">
+      <span className="logo logo-anim" style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}>
+        <svg viewBox="0 0 32 32" width={size * 0.62} height={size * 0.62} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+          <g className="ll-spin">
+            <circle className="ll-ring ll-a" cx="10" cy="16" r="6" pathLength="100" />
+            <circle className="ll-ring ll-b" cx="22" cy="16" r="6" pathLength="100" />
+          </g>
+        </svg>
+      </span>
+      {label ? <span className="logo-loader-label">{label}</span> : <span className="sr-only">Loading</span>}
+    </div>
+  )
+}
+
 export function Logo({ size = 32 }) {
   return (
     <span className="logo" style={{ width: size, height: size }}>

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Pencil, LogOut, FlaskConical, RotateCcw, ShieldCheck, Phone, Ban, Lightbulb, Check, X, Flag as FlagIcon, Trash2, Loader2, BarChart3, RefreshCw, UserPlus } from 'lucide-react'
 import ProfileForm from './ProfileForm.jsx'
 import { ProfileView } from './UserProfile.jsx'
-import { Avatar, Button, Field } from '../components/ui.jsx'
+import { Avatar, Button, Field, LogoLoader } from '../components/ui.jsx'
 import { MediaImg, Modal } from '../components/kit.jsx'
 import { VisaCard } from '../components/Visa.jsx'
 import { shareLink } from '../nav.js'
@@ -75,7 +75,7 @@ function UsageStats() {
       <div className="dev-title stats-head"><BarChart3 size={16} />Usage
         <button className="icon-btn" aria-label="Refresh" onClick={load}><RefreshCw size={14} /></button>
       </div>
-      {err ? <p className="muted small">Couldn't load the numbers. Try refresh.</p> : !s ? <p className="muted small"><Loader2 size={14} className="spin" /> Loading…</p> : (
+      {err ? <p className="muted small">Couldn't load the numbers. Try refresh.</p> : !s ? <LogoLoader size={36} inline label="Counting…" /> : (
         <>
           <div className="stat-grid">
             {tiles.map(([label, value, sub]) => (

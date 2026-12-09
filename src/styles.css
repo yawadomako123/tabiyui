@@ -957,3 +957,28 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
   .badge-item { padding: .45rem .5rem; gap: .45rem; font-size: .8rem; }
   .badge-ico { width: 28px; height: 28px; }
 }
+
+/* ---------- Logo loader ---------- */
+.logo-loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted-foreground); }
+.logo-loader-inline { flex-direction: row; gap: 10px; padding: 1.25rem 0; }
+.logo-loader-label { font-size: .88rem; animation: ll-fade 2.4s ease-in-out infinite; }
+.logo-anim { animation: ll-pulse 2.4s ease-in-out infinite; }
+.ll-spin { transform-origin: 16px 16px; animation: ll-spin 2.4s cubic-bezier(.65, 0, .35, 1) infinite; }
+.ll-ring { stroke-dasharray: 74 26; }
+.ll-a { animation: ll-a 2.4s ease-in-out infinite, ll-dash 1.2s linear infinite; }
+.ll-b { animation: ll-b 2.4s ease-in-out infinite, ll-dash-back 1.2s linear infinite; }
+@keyframes ll-spin { to { transform: rotate(360deg); } }
+@keyframes ll-a { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
+@keyframes ll-b { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-3px); } }
+@keyframes ll-dash { to { stroke-dashoffset: -100; } }
+@keyframes ll-dash-back { to { stroke-dashoffset: 100; } }
+@keyframes ll-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); }
+  50% { transform: scale(1.06); box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+@keyframes ll-fade { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ll-spin, .ll-a, .ll-b { animation: none; }
+  .ll-ring { stroke-dasharray: none; }
+  .logo-anim { animation: ll-fade 1.6s ease-in-out infinite; }
+}

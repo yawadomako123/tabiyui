@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Compass, Luggage, Plus, MessageCircle, User, Sun, Moon, Loader2, Users as UsersIcon, Bell,
+  Compass, Luggage, Plus, MessageCircle, User, Sun, Moon, Users as UsersIcon, Bell,
   Send, Check, Users, X, Rocket, Trash2, Info, ShieldCheck, Link2,
 } from 'lucide-react'
 import { APP_NAME } from './config.js'
 import { useAuth } from './auth.js'
 import { NavContext, captureInvite, peekInvite, clearInvite, readLink } from './nav.js'
 import { useDb, useToasts, attachSession, detachSession, sessionReady, retrySession, pendingCount, unreadTotal, unreadNotifs, verificationOf } from './store.js'
-import { Avatar, Logo, Button, cn } from './components/ui.jsx'
+import { Avatar, Logo, LogoLoader, Button, cn } from './components/ui.jsx'
 import TripSheet from './components/TripSheet.jsx'
 import AlbumModal from './components/Album.jsx'
 import { VisaExplorer } from './components/Visa.jsx'
@@ -49,7 +49,7 @@ export default function App() {
     if (authUser && db.meId !== authUser.id && (authUser.remote || !db.users[db.meId]?.isBot)) attachSession(authUser)
   }, [loading, authUser?.id])
 
-  if (loading) return <div className="center-screen"><Loader2 className="spin" /></div>
+  if (loading) return <div className="center-screen"><LogoLoader /></div>
   if (!authUser) return <><SignIn invite={peekInvite()} /><Toasts /></>
   // Wait for the signed-in person's data to load.
   if (db.loadError) {
@@ -60,7 +60,7 @@ export default function App() {
       </div>
     )
   }
-  if (!sessionReady(authUser, db)) return <div className="center-screen"><Loader2 className="spin" /></div>
+  if (!sessionReady(authUser, db)) return <div className="center-screen"><LogoLoader label="Getting your trips ready…" /></div>
 
   const meUser = db.users[db.meId]
   const needsProfile = !meUser || !meUser.age || !meUser.vibes?.length || !meUser.gender
