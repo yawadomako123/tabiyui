@@ -4,6 +4,7 @@ import { COUNTRIES, countryName } from '../config.js'
 import { useDb, liveIdeas, postIdea, removeIdea, toggleInterest, fmtWhen, toast, today } from '../store.js'
 import { useNav } from '../nav.js'
 import CityPicker from './CityPicker.jsx'
+import { sampleIdeas } from '../samples.js'
 import { Avatar, Button, Field, Flag, Empty, cn } from './ui.jsx'
 import { Modal, UserLink } from './kit.jsx'
 
@@ -22,7 +23,10 @@ export function IdeasView({ q = '' }) {
   const db = useDb()
   const [posting, setPosting] = useState(false)
   const s = q.trim().toLowerCase()
-  const list = liveIdeas(db).filter((i) => !s || i.destination.toLowerCase().includes(s) || countryName(i.country).toLowerCase().includes(s))
+  const match = (i) => !s || i.destination.toLowerCase().includes(s) || countryName(i.country).toLowerCase().includes(s)
+  const real = liveIdeas(db)
+  // While there are few real ideas, labelled sample ideas follow them.
+  const list = [...real, ...(real.length < 10 ? sampleIdeas() : [])].filter(match)
   return (
     <div className="ideas">
       <button className="card idea-new" onClick={() => setPosting(true)}>
@@ -30,11 +34,30 @@ export function IdeasView({ q = '' }) {
         <span className="grow"><span className="strong">Have a place in mind?</span><span className="muted small block">Share it, even without dates. See who wants to come.</span></span>
         <Plus size={18} />
       </button>
-      {list.length ? list.map((i) => <IdeaCard key={i.id} idea={i} db={db} />) : (
+      {list.length ? list.map((i) => i.sample ? <SampleIdeaCard key={i.id} idea={i} onUse={() => setPosting(i)} /> : <IdeaCard key={i.id} idea={i} db={db} />) : (
         <Empty icon={Lightbulb} title={s ? 'No ideas match' : 'No trip ideas yet'} text={s ? 'Try another place, or share it as an idea yourself.' : 'Be the first. Share a place you want to go and see who is in.'} />
       )}
-      {posting && <IdeaForm onClose={() => setPosting(false)} />}
+      {posting && <IdeaForm initial={posting === true ? null : posting} onClose={() => setPosting(false)} />}
     </div>
+  )
+}
+
+function SampleIdeaCard({ idea, onUse }) {
+  return (
+    <article className="card idea-card idea-sample">
+      <div className="idea-top">
+        <Flag code={idea.country} size={22} />
+        <div className="min0 grow">
+          <h3 className="ellipsis">{idea.destination}<span className="muted small"> · {countryName(idea.country)}</span></h3>
+          <span className="muted small"><CalendarDays size={13} /> {fmtWhen(idea.when)}</span>
+        </div>
+        <span className="sample-tag"><Lightbulb size={12} />Sample</span>
+      </div>
+      <p className="idea-note">{idea.note}</p>
+      <div className="idea-actions">
+        <Button size="sm" variant="outline" onClick={onUse}><Lightbulb size={15} />Share this idea as mine</Button>
+      </div>
+    </article>
   )
 }
 
@@ -79,8 +102,10 @@ function IdeaCard({ idea, db }) {
   )
 }
 
-export function IdeaForm({ onClose }) {
-  const [f, setF] = useState({ destination: '', country: '', lat: null, lon: null, when: '', note: '' })
+export function IdeaForm({ onClose, initial }) {
+  const [f, setF] = useState(initial
+    ? { destination: initial.destination, country: initial.country, lat: initial.lat, lon: initial.lon, when: initial.when, note: initial.note }
+    : { destination: '', country: '', lat: null, lon: null, when: '', note: '' })
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }))
   const ok = f.destination.trim() && f.country
   function submit(e) {

@@ -1064,3 +1064,10 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
   .page-head .tabs-list button { padding: 0 .55rem; gap: .3rem; }
 }
 .checkin a.btn, .share-home a.btn { text-decoration: none; color: var(--foreground); }
+
+/* ---------- Sample trips and ideas ---------- */
+.sample-note { display: flex; gap: .55rem; align-items: flex-start; padding: .65rem .75rem; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, var(--card)); border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); font-size: .85rem; line-height: 1.4; }
+.sample-note svg { color: var(--accent); flex-shrink: 0; margin-top: 1px; }
+.mini-sample { border-style: dashed; }
+.idea-sample { border-style: dashed; }
+.sample-tag { display: inline-flex; align-items: center; gap: .25rem; font-size: .72rem; font-weight: 600; padding: .15rem .5rem; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); flex-shrink: 0; }

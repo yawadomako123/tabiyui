@@ -3,7 +3,8 @@ import { Search, Compass, Plus, Navigation, Sparkles, MapPin, SlidersHorizontal,
 import SwipeDeck from '../components/SwipeDeck.jsx'
 import MapView from '../components/MapView.jsx'
 import FilterDialog, { EMPTY_FILTERS, applyFilters, countFilters } from '../components/Filters.jsx'
-import { TripCard, Cover, fmtDates } from '../components/bits.jsx'
+import { TripCard, SampleCard, Cover, fmtDates } from '../components/bits.jsx'
+import { sampleTrips, SAMPLES_UNTIL, skippedSamples, skipSample, unskipSample } from '../samples.js'
 import { Button, Empty, Flag, cn } from '../components/ui.jsx'
 import { countryName } from '../config.js'
 import { useNav } from '../nav.js'
@@ -29,13 +30,25 @@ export default function Discover({ goPost, goProfile }) {
 
   const setFilters = (f) => { setFiltersState(f); sessionStorage.setItem('tabiyui-filters', JSON.stringify(f)) }
   const matchesSearch = (t) => !q || `${t.destination} ${countryName(t.country)}`.toLowerCase().includes(q.toLowerCase())
-  const deck = applyFilters(discoverDeck(db, mode), filters, db, visa.rules).filter(matchesSearch)
-  const mapTrips = applyFilters(visibleTrips(db), filters, db, visa.rules).filter(matchesSearch)
+  // While there are few real trips, labelled sample trips fill the deck and the map (after the real ones).
+  const showSamples = visibleTrips(db).length < SAMPLES_UNTIL
+  const skipped = showSamples ? skippedSamples() : new Set()
+  const samples = showSamples ? applyFilters(sampleTrips().filter((t) => !t.womenOnly), { ...filters, following: false }, db, visa.rules).filter(matchesSearch) : []
+  const realDeck = applyFilters(discoverDeck(db, mode), filters, db, visa.rules).filter(matchesSearch)
+  const deck = [...realDeck, ...samples.filter((t) => !skipped.has(t.id))]
+  const realMap = applyFilters(visibleTrips(db), filters, db, visa.rules).filter(matchesSearch)
+  const mapTrips = [...realMap, ...samples]
   const nFilters = countFilters(filters)
   const nIdeas = liveIdeas(db).length
-  const count = view === 'swipe' ? deck.length : view === 'map' ? mapTrips.length : nIdeas
+  const count = view === 'swipe' ? realDeck.length : view === 'map' ? realMap.length : nIdeas
 
   function onSwipe(trip, dir) {
+    if (trip.sample) {
+      last.current = trip.id
+      if (dir === 'right') { nav.postFromSample(trip); return }
+      skipSample(trip.id)
+      return
+    }
     swipe(trip.id, dir)
     last.current = trip.id
     if (dir === 'right') toast(`Request sent to join ${trip.destination}`, 'send')
@@ -48,7 +61,7 @@ export default function Discover({ goPost, goProfile }) {
       <header className="page-head row-head">
         <div>
           <h1>Discover</h1>
-          <p className="muted">{view === 'ideas' ? `${count} trip idea${count === 1 ? '' : 's'}` : <>{count} trip{count === 1 ? '' : 's'}<span className="hide-sm"> {view === 'swipe' ? 'looking for travelers' : 'on the map'}</span></>}</p>
+          <p className="muted">{view === 'ideas' ? `${count} trip idea${count === 1 ? '' : 's'}` : <>{count} trip{count === 1 ? '' : 's'}{samples.length > 0 ? <span> · {samples.length} samples</span> : <span className="hide-sm"> {view === 'swipe' ? 'looking for travelers' : 'on the map'}</span>}</>}</p>
         </div>
         <div className="tabs-list" role="tablist" aria-label="View">
           <button role="tab" aria-selected={view === 'swipe'} className={cn(view === 'swipe' && 'on')} onClick={() => setView('swipe')}><Layers size={14} />Swipe</button>
@@ -86,10 +99,10 @@ export default function Discover({ goPost, goProfile }) {
           <SwipeDeck
             items={deck}
             onSwipe={onSwipe}
-            onUndo={() => { if (last.current) { undoSwipe(last.current); last.current = null } }}
+            onUndo={() => { if (last.current) { if (last.current.startsWith('sample_')) unskipSample(last.current); else undoSwipe(last.current); last.current = null } }}
             rightLabel="Join"
             leftLabel="Skip"
-            renderCard={(t) => <TripCard trip={t} db={db} />}
+            renderCard={(t) => t.sample ? <SampleCard trip={t} db={db} /> : <TripCard trip={t} db={db} />}
             empty={
               <Empty icon={Compass} title={q || nFilters ? 'No trips match' : "You've seen every trip"} text={q || nFilters ? 'Try fewer filters, or look at the map.' : 'Check back soon, or post your own and let travelers find you.'}>
                 {nFilters > 0 ? <Button variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>Clear filters</Button> : <div className="row-gap"><Button onClick={goPost}><Plus size={16} />Post a trip</Button>{nIdeas > 0 && <Button variant="outline" onClick={() => setView('ideas')}><Lightbulb size={16} />See {nIdeas} trip idea{nIdeas === 1 ? '' : 's'}</Button>}</div>}
@@ -107,12 +120,12 @@ export default function Discover({ goPost, goProfile }) {
               {picked && <Button size="sm" variant="ghost" onClick={() => setPicked(null)}><X size={14} />Show all</Button>}
             </div>
             {list.length ? list.map((t) => (
-              <button key={t.id} className="card mini-trip" onClick={() => nav.openTrip(t.id)}>
+              <button key={t.id} className={cn('card mini-trip', t.sample && 'mini-sample')} onClick={() => t.sample ? nav.postFromSample(t) : nav.openTrip(t.id)}>
                 <Cover trip={t} className="mini-cover"><Flag code={t.country} size={16} /></Cover>
                 <span className="min0">
                   <span className="strong">{t.destination}{t.members.includes(db.meId) && <span className="muted xsmall"> · You're in</span>}</span>
                   <span className="muted small">{fmtDates(t.start, t.end)}</span>
-                  <span className="muted xsmall">Hosted by {db.users[t.ownerId]?.name} · {t.members.length}/{t.groupSize}</span>
+                  <span className="muted xsmall">{t.sample ? 'Sample trip · tap to post it as your own' : `Hosted by ${db.users[t.ownerId]?.name} · ${t.members.length}/${t.groupSize}`}</span>
                 </span>
               </button>
             )) : <p className="muted small">No trips match these filters.</p>}
@@ -121,7 +134,7 @@ export default function Discover({ goPost, goProfile }) {
       )}
 
       {showFilters && <FilterDialog value={filters} onChange={setFilters} onClose={() => setShowFilters(false)} isWoman={meUser?.gender === 'woman'}
-        resultCount={view === 'swipe' ? applyFilters(discoverDeck(db, mode), filters, db, visa.rules).filter(matchesSearch).length : applyFilters(visibleTrips(db), filters, db, visa.rules).filter(matchesSearch).length} />}
+        resultCount={view === 'swipe' ? deck.length : mapTrips.length} />}
     </div>
   )
 }

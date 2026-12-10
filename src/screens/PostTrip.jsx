@@ -9,7 +9,7 @@ import CityPicker from '../components/CityPicker.jsx'
 import { Button, Field, Flag, cn } from '../components/ui.jsx'
 import { Cover } from '../components/bits.jsx'
 
-export default function PostTrip({ onPosted, ideaId }) {
+export default function PostTrip({ onPosted, ideaId, preset }) {
   const db = useDb()
   const idea = ideaId && db.ideas[ideaId]
   const [ideaForm, setIdeaForm] = useState(false)
@@ -19,6 +19,7 @@ export default function PostTrip({ onPosted, ideaId }) {
     start: idea?.when && idea.when > new Date().toISOString().slice(0, 7) ? idea.when + '-01' : '', end: '',
     groupSize: idea ? Math.min(10, Math.max(4, idea.interested.length + 1)) : 4,
     budget: '$$', vibes: [], description: '', cover: COVERS[0], photo: null,
+    ...(preset ? { destination: preset.destination, destLat: preset.destLat, destLon: preset.destLon, country: preset.country, start: preset.start, end: preset.end, groupSize: preset.groupSize, budget: preset.budget, vibes: preset.vibes, description: preset.description, cover: preset.cover } : {}),
   })
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }))
   const toggleVibe = (id) => set('vibes', f.vibes.includes(id) ? f.vibes.filter((v) => v !== id) : [...f.vibes, id])
@@ -47,7 +48,9 @@ export default function PostTrip({ onPosted, ideaId }) {
         <h1>Post a trip</h1>
         <p className="muted">Tell people where you're going and find your crew.</p>
       </header>
-      {idea ? (
+      {preset ? (
+        <div className="callout"><Lightbulb size={16} /><span>Filled in from a sample trip. Change anything you like, then post it to find your crew.</span></div>
+      ) : idea ? (
         <div className="callout"><Lightbulb size={16} /><span>From your idea{idea.when ? ` for ${fmtWhen(idea.when)}` : ''}. {idea.interested.length ? `${idea.interested.length} interested ${idea.interested.length === 1 ? 'person' : 'people'} will hear about it.` : ''} Pick the dates and post.</span></div>
       ) : (
         <button type="button" className="callout callout-btn" onClick={() => setIdeaForm(true)}>

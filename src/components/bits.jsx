@@ -1,4 +1,4 @@
-import { CalendarDays, Wallet, Users, MapPin, Sparkles, Navigation, Plane, Bookmark, ShieldCheck, Venus } from 'lucide-react'
+import { CalendarDays, Wallet, Users, MapPin, Sparkles, Navigation, Plane, Bookmark, ShieldCheck, Venus, Lightbulb } from 'lucide-react'
 import { Verified, UserLink } from './kit.jsx'
 import { useNav } from '../nav.js'
 import { countryName, BUDGETS } from '../config.js'
@@ -86,6 +86,41 @@ export function TripCard({ trip, db, detailed }) {
             <div className="muted small">Host · {owner?.city} · See profile</div>
           </div>
         </button>
+      </div>
+    </div>
+  )
+}
+
+// A sample trip: no host, can't be joined. Swiping right starts your own trip with these details.
+export function SampleCard({ trip, db }) {
+  const meUser = db.users[db.meId]
+  const match = vibeMatch(meUser, trip, db)
+  return (
+    <div className="trip-card sample-card">
+      <Cover trip={trip} className="trip-cover">
+        <div className="cover-badges">
+          <Badge variant="glass"><Lightbulb size={12} /> Sample trip</Badge>
+          <Badge variant="glass"><Sparkles size={12} /> {match}% vibe match</Badge>
+        </div>
+        <div className="cover-title">
+          <Flag code={trip.country} size={22} />
+          <h2>{trip.destination}</h2>
+          <p>{countryName(trip.country)}</p>
+        </div>
+      </Cover>
+      <div className="trip-body">
+        <div className="meta-row">
+          <span><CalendarDays size={15} />{fmtDates(trip.start, trip.end)}</span>
+          <span><Wallet size={15} />{budgetLabel(trip.budget)}</span>
+          <span><Users size={15} />Crew of {trip.groupSize}</span>
+        </div>
+        <TripVisa trip={trip} user={meUser} />
+        <VibeChips ids={trip.vibes} />
+        {trip.description && <p className="desc">{trip.description}</p>}
+        <div className="sample-note">
+          <Lightbulb size={16} />
+          <span><b>Nobody is hosting this yet.</b> It's an example to inspire you. Swipe right to post it as your own trip and find a crew.</span>
+        </div>
       </div>
     </div>
   )
