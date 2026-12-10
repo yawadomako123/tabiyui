@@ -38,13 +38,6 @@ drop trigger if exists limit_ideas on public.ideas;
 create trigger limit_ideas before insert on public.ideas for each row execute function public.rate_limit('2', '5', '10');
 drop trigger if exists limit_interest on public.idea_interest;
 create trigger limit_interest before insert on public.idea_interest for each row execute function public.rate_limit('20', '100', '300');
-do $$ declare t text; begin
-  foreach t in array array['ideas', 'idea_interest', 'checkins'] loop
-    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
-      execute format('alter publication supabase_realtime add table public.%I', t);
-    end if;
-  end loop;
-end $$;
 -- Realtime needs the old row on delete to know which interest was removed.
 alter table public.idea_interest replica identity full;
 
@@ -90,3 +83,12 @@ revoke all on function public.checkin_alerts() from public, anon, authenticated;
 
 select cron.unschedule(jobid) from cron.job where jobname = 'tabiyui-checkins';
 select cron.schedule('tabiyui-checkins', '* * * * *', 'select public.checkin_alerts()');
+
+-- Live updates for the new tables.
+do $$ declare t text; begin
+  foreach t in array array['ideas', 'idea_interest', 'checkins'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
