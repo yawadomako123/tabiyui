@@ -18,6 +18,7 @@ export default function Discover({ goPost, goProfile }) {
   const db = useDb()
   const nav = useNav()
   const [q, setQ] = useState('')
+  const [skipped, setSkipped] = useState(skippedSamples) // samples skipped on this device
   const [mode, setMode] = useState('nearby')
   const [view, setViewState] = useState(() => sessionStorage.getItem('tabiyui-discover-view') || 'swipe')
   const setView = (v) => { setViewState(v); sessionStorage.setItem('tabiyui-discover-view', v) }
@@ -32,7 +33,6 @@ export default function Discover({ goPost, goProfile }) {
   const matchesSearch = (t) => !q || `${t.destination} ${countryName(t.country)}`.toLowerCase().includes(q.toLowerCase())
   // While there are few real trips, labelled sample trips fill the deck and the map (after the real ones).
   const showSamples = visibleTrips(db).length < SAMPLES_UNTIL
-  const skipped = showSamples ? skippedSamples() : new Set()
   const samples = showSamples ? applyFilters(sampleTrips().filter((t) => !t.womenOnly), { ...filters, following: false }, db, visa.rules).filter(matchesSearch) : []
   const realDeck = applyFilters(discoverDeck(db, mode), filters, db, visa.rules).filter(matchesSearch)
   const deck = [...realDeck, ...samples.filter((t) => !skipped.has(t.id))]
@@ -40,13 +40,13 @@ export default function Discover({ goPost, goProfile }) {
   const mapTrips = [...realMap, ...samples]
   const nFilters = countFilters(filters)
   const nIdeas = liveIdeas(db).length
-  const count = view === 'swipe' ? realDeck.length : view === 'map' ? realMap.length : nIdeas
+  const count = view === 'swipe' ? deck.length : view === 'map' ? mapTrips.length : nIdeas
 
   function onSwipe(trip, dir) {
     if (trip.sample) {
       last.current = trip.id
       if (dir === 'right') { nav.postFromSample(trip); return }
-      skipSample(trip.id)
+      setSkipped(skipSample(trip.id))
       return
     }
     swipe(trip.id, dir)
@@ -61,7 +61,7 @@ export default function Discover({ goPost, goProfile }) {
       <header className="page-head row-head">
         <div>
           <h1>Discover</h1>
-          <p className="muted">{view === 'ideas' ? `${count} trip idea${count === 1 ? '' : 's'}` : <>{count} trip{count === 1 ? '' : 's'}{samples.length > 0 ? <span> · {samples.length} samples</span> : <span className="hide-sm"> {view === 'swipe' ? 'looking for travelers' : 'on the map'}</span>}</>}</p>
+          <p className="muted">{view === 'ideas' ? `${count} trip idea${count === 1 ? '' : 's'}` : <>{count} trip{count === 1 ? '' : 's'}<span className="hide-sm"> {samples.length > 0 ? 'to explore' : view === 'swipe' ? 'looking for travelers' : 'on the map'}</span></>}</p>
         </div>
         <div className="tabs-list" role="tablist" aria-label="View">
           <button role="tab" aria-selected={view === 'swipe'} className={cn(view === 'swipe' && 'on')} onClick={() => setView('swipe')}><Layers size={14} />Swipe</button>
@@ -99,7 +99,7 @@ export default function Discover({ goPost, goProfile }) {
           <SwipeDeck
             items={deck}
             onSwipe={onSwipe}
-            onUndo={() => { if (last.current) { if (last.current.startsWith('sample_')) unskipSample(last.current); else undoSwipe(last.current); last.current = null } }}
+            onUndo={() => { if (last.current) { if (last.current.startsWith('sample_')) { setSkipped(unskipSample(last.current)) } else undoSwipe(last.current); last.current = null } }}
             rightLabel="Join"
             leftLabel="Skip"
             renderCard={(t) => t.sample ? <SampleCard trip={t} db={db} /> : <TripCard trip={t} db={db} />}

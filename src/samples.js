@@ -117,5 +117,5 @@ export function sampleIdeas() {
 // Samples a person skipped on this device.
 const SKIP_KEY = 'tabiyui-sample-skips'
 export const skippedSamples = () => { try { return new Set(JSON.parse(localStorage.getItem(SKIP_KEY)) || []) } catch { return new Set() } }
-export function skipSample(id) { const s = skippedSamples(); s.add(id); try { localStorage.setItem(SKIP_KEY, JSON.stringify([...s])) } catch {} }
-export function unskipSample(id) { const s = skippedSamples(); s.delete(id); try { localStorage.setItem(SKIP_KEY, JSON.stringify([...s])) } catch {} }
+export function skipSample(id) { const s = skippedSamples(); s.add(id); try { localStorage.setItem(SKIP_KEY, JSON.stringify([...s])) } catch {} return s }
+export function unskipSample(id) { const s = skippedSamples(); s.delete(id); try { localStorage.setItem(SKIP_KEY, JSON.stringify([...s])) } catch {} return s }
