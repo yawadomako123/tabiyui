@@ -80,7 +80,7 @@ export default function MapView({ trips, home, onPick, selectedKey }) {
           }).addTo(g)
       }
       if (home?.lat != null) {
-        L.marker([home.lat, home.lon], { icon: L.divIcon({ className: '', html: '<div class="map-home">You</div>', iconSize: null }), interactive: false }).addTo(g)
+        L.marker([home.lat, home.lon], { icon: L.divIcon({ className: '', html: '<div class="map-home">You</div>', iconSize: null }), interactive: false, zIndexOffset: 1000 }).addTo(g)
       }
     }
     draw.current()
