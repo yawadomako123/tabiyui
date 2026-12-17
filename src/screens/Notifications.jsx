@@ -4,7 +4,7 @@ import { useNav } from '../nav.js'
 import { useDb, myNotifications, markAllNotifsRead, markNotifRead } from '../store.js'
 import AlertsPrompt from '../components/AlertsPrompt.jsx'
 
-const ICONS = { request: Send, accepted: Check, declined: X, joined: Users, message: MessageCircle, follow: UserPlus, newTrip: Plane, call: Phone, verified: ShieldCheck, visa: Stamp, tripSoon: CalendarClock, rateCrew: ThumbsUp, review: ThumbsUp, dreamTrip: Heart, ideaInterest: Lightbulb, ideaTrip: Rocket, checkin: Timer, like: Heart }
+const ICONS = { request: Send, accepted: Check, declined: X, joined: Users, message: MessageCircle, follow: UserPlus, newTrip: Plane, call: Phone, verified: ShieldCheck, visa: Stamp, tripSoon: CalendarClock, rateCrew: ThumbsUp, review: ThumbsUp, dreamTrip: Heart, ideaInterest: Lightbulb, ideaTrip: Rocket, checkin: Timer, like: Heart, comment: MessageCircle }
 
 function ago(t) {
   const s = Math.round((Date.now() - t) / 1000)
@@ -25,7 +25,7 @@ export default function Notifications({ goRequests }) {
     if (n.type === 'visa') return nav.openVisa()
     if (n.type === 'ideaInterest') return nav.openIdeas()
     if (n.type === 'checkin') return
-    if (n.type === 'like' && db.trips[n.tripId]) return nav.openAlbum(n.tripId)
+    if ((n.type === 'like' || n.type === 'comment') && db.trips[n.tripId]) return nav.openAlbum(n.tripId)
     if (['message', 'joined', 'accepted', 'call', 'tripSoon', 'rateCrew'].includes(n.type) && db.trips[n.tripId]?.members.includes(db.meId)) return nav.openChat(n.tripId)
     if (n.tripId && db.trips[n.tripId]) return nav.openTrip(n.tripId)
     if (['follow', 'review'].includes(n.type) && n.fromId) return nav.openUser(n.type === 'review' ? db.meId : n.fromId)

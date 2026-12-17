@@ -2,7 +2,8 @@
 // crews (like, double-tap, see who went together, then find a trip there), mixed with trips that are
 // still looking for people and labelled destination spotlights. Map, Ideas and People live here too.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Heart, Share2, Users, Volume2, VolumeX, MapPin, Map as MapIcon, Lightbulb, Clapperboard, Sparkles, Plane, CalendarDays, Images, Layers } from 'lucide-react'
+import { Heart, Share2, Users, Volume2, VolumeX, MapPin, Map as MapIcon, Lightbulb, Clapperboard, Sparkles, Plane, CalendarDays, Images, Layers, MessageCircle } from 'lucide-react'
+import { CommentsSheet } from '../components/Comments.jsx'
 import Discover from './Discover.jsx'
 import Travelers from './Travelers.jsx'
 import { MediaView, FollowButton, Verified } from '../components/kit.jsx'
@@ -11,7 +12,7 @@ import { Cover, fmtDates } from '../components/bits.jsx'
 import { useNav, shareLink } from '../nav.js'
 import { countryName } from '../config.js'
 import { sampleTrips } from '../samples.js'
-import { useDb, isBlockedPair, isPast, isFull, spotsLeft, vibeMatch, likesOf, likedByMe, toggleLike, toast } from '../store.js'
+import { useDb, isBlockedPair, isPast, isFull, spotsLeft, vibeMatch, likesOf, likedByMe, toggleLike, commentsOf, toast } from '../store.js'
 
 const VIEWS = [
   { id: 'moments', label: 'Moments', icon: Clapperboard },
@@ -124,11 +125,13 @@ function AlbumReel({ trip, db, muted, setMuted }) {
   const photos = useMemo(() => [...trip.photos].sort((a, b) => (b.type === 'video') - (a.type === 'video') || a.createdAt - b.createdAt), [trip.photos])
   const [i, setI] = useState(0)
   const [burst, setBurst] = useState(0)
+  const [commenting, setCommenting] = useState(false)
   const lastTap = useRef(0)
   const p = photos[Math.min(i, photos.length - 1)]
   const host = db.users[trip.ownerId]
   const crew = trip.members.map((id) => db.users[id]).filter(Boolean)
   const likes = likesOf(trip.id, p.id, db).length
+  const comments = commentsOf(trip.id, db)
   const liked = likedByMe(trip.id, p.id, db)
   const by = db.users[p.userId]
   const past = isPast(trip)
@@ -177,6 +180,7 @@ function AlbumReel({ trip, db, muted, setMuted }) {
         <button className={cn('rail-btn', liked && 'on')} onClick={() => { const on = toggleLike(trip.id, p.id); if (on) setBurst((n) => n + 1) }} aria-label={liked ? 'Unlike' : 'Like'} aria-pressed={liked}>
           <Heart size={26} fill={liked ? 'currentColor' : 'none'} /><span>{likes || ''}</span>
         </button>
+        <button className="rail-btn" onClick={() => setCommenting(true)} aria-label="Comments"><MessageCircle size={25} /><span>{comments.length || ''}</span></button>
         <button className="rail-btn" onClick={() => nav.openAlbum(trip.id)} aria-label="Open the album"><Images size={24} /><span>{photos.length}</span></button>
         <button className="rail-btn" onClick={share} aria-label="Share"><Share2 size={24} /><span>Share</span></button>
       </div>
@@ -194,12 +198,19 @@ function AlbumReel({ trip, db, muted, setMuted }) {
           <div className="members">{crew.slice(0, 6).map((u) => <Avatar key={u.id} user={u} size={24} ring />)}</div>
           <span>with {crew.filter((u) => u.id !== host?.id).slice(0, 2).map((u) => u.name).join(', ')}{crew.length > 3 ? ` +${crew.length - 3}` : ''}</span>
         </div>
+        {comments.length > 0 && (
+          <button className="reel-comment" onClick={() => setCommenting(true)}>
+            <span><b>{db.users[comments[comments.length - 1].userId]?.name}</b> {comments[comments.length - 1].text}</span>
+            {comments.length > 1 && <span className="reel-comment-all">View all {comments.length} comments</span>}
+          </button>
+        )}
         <div className="reel-cta">
           {joinable ? <Button size="sm" onClick={() => nav.openTrip(trip.id)}><Plane size={15} />Ask to join this crew</Button>
             : sameCountry > 0 ? <Button size="sm" onClick={() => nav.openSwipe(countryName(trip.country))}><Layers size={15} />{sameCountry} trip{sameCountry > 1 ? 's' : ''} to {countryName(trip.country)} open</Button>
             : <Button size="sm" onClick={() => nav.postFromSample(presetFrom(trip))}><Sparkles size={15} />Plan a trip like this</Button>}
         </div>
       </div>
+      {commenting && <CommentsSheet trip={trip} onClose={() => setCommenting(false)} />}
     </div>
   )
 }

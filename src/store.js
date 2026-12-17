@@ -7,7 +7,7 @@ import { resumePush, pushActive } from './push.js'
 import { playChime } from './sounds.js'
 import { seedDb, NEW_TRIP_IDEAS } from './seed.js'
 import { loadAll, loadTripMessages, syncOut, subscribe, reviewRemote, setErrorHandler,
-  toUser, toTrip, toRequest, toMessage, toNotification, toVerification, toReview, toIdea, toCheckin } from './sync.js'
+  toUser, toTrip, toRequest, toMessage, toNotification, toVerification, toReview, toIdea, toCheckin, toComment } from './sync.js'
 import { closestInTrip } from './geo.js'
 import { COVERS, APP_NAME, countryName } from './config.js'
 
@@ -56,7 +56,7 @@ function commit() {
 
 const emptyDb = () => ({
   version: 3, meId: null, users: {}, trips: {}, requests: {}, swipes: {}, messages: {}, reads: {}, events: [],
-  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas: {}, checkins: {}, likes: {},
+  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas: {}, checkins: {}, likes: {}, comments: {},
 })
 
 let lastLimitToast = 0
@@ -157,6 +157,12 @@ function applyRemote(table, { eventType, new: row, old }) {
     for (const d of [db, shadow]) {
       const list = ((d.likes || {})[k] || []).filter((x) => x !== r.user_id)
       d.likes = { ...d.likes, [k]: gone ? list : [...list, r.user_id] }
+    }
+  } else if (table === 'comments') {
+    if (gone) del('comments', old.id)
+    else {
+      const c = toComment(row)
+      put('comments', c.id, c)
     }
   } else if (table === 'reviews') {
     if (gone) del('reviews', old.id)
@@ -454,6 +460,41 @@ export function toggleLike(tripId, photoId) {
   }
   commit()
   return on
+}
+
+// ---------- moments: comments on a finished trip's album ----------
+export const COMMENT_MAX = 500
+export const commentsOf = (tripId, d = db) => Object.values(d.comments || {})
+  .filter((c) => c.tripId === tripId && !isBlockedPair(d.meId, c.userId, d)).sort((a, b) => a.createdAt - b.createdAt)
+export const canDeleteComment = (c, d = db) => c.userId === d.meId || d.trips[c.tripId]?.ownerId === d.meId || !!d.isAdmin
+export function addComment(tripId, text, replyTo) {
+  const trip = db.trips[tripId]
+  const body = (text || '').trim().slice(0, COMMENT_MAX)
+  if (!trip || !body) return null
+  const c = { id: 'cm_' + uid(), tripId, userId: db.meId, text: body, replyTo: replyTo || null, createdAt: now() }
+  db.comments = { ...db.comments, [c.id]: c }
+  // Tell the crew whose moment it is, and the person being replied to.
+  const parent = replyTo && db.comments[replyTo]
+  const to = new Set([...trip.members, parent?.userId].filter((id) => id && id !== db.meId && !isBlockedPair(db.meId, id)))
+  for (const id of to) {
+    const what = parent?.userId === id ? 'replied to your comment' : `commented on your ${trip.destination} moment`
+    notify(id, { type: 'comment', fromId: db.meId, tripId, text: `${me().name} ${what}: ${body.slice(0, 80)}` })
+  }
+  // Demo: someone from the crew answers now and then.
+  if (!remoteId) {
+    const bots = trip.members.filter((id) => id !== db.meId && db.users[id]?.isBot)
+    if (bots.length && Math.random() < 0.7) schedule(now() + rand(3000, 8000), 'botComment', { tripId, userId: pick(bots), replyTo: c.id })
+  }
+  commit()
+  return c
+}
+export function deleteComment(id) {
+  const c = db.comments?.[id]
+  if (!c || !canDeleteComment(c)) return
+  const next = { ...db.comments }
+  delete next[id]
+  db.comments = next
+  commit()
 }
 
 // ---------- follows & saves ----------
@@ -1046,6 +1087,15 @@ function processEvents() {
       continue
     }
     if (e.type === 'botNewTrip') { botHostsNewTrip(userId); continue }
+    if (e.type === 'botComment') {
+      const trip = db.trips[tripId]
+      if (trip) {
+        const c = { id: 'cm_' + uid(), tripId, userId, text: pick(['Best trip ever, honestly', 'Take me back 😭', 'You have to go, trust me', 'That sunset was unreal', 'Already planning the next one. Want in?', 'Haha this crew was the best']), replyTo: e.payload.replyTo, createdAt: now() }
+        db.comments = { ...db.comments, [c.id]: c }
+        notify(db.meId, { type: 'comment', fromId: userId, tripId, text: `${db.users[userId].name} replied to your comment: ${c.text}` })
+      }
+      continue
+    }
     if (e.type === 'botIdea') {
       const idea = db.ideas[e.payload.ideaId]
       if (idea && !idea.interested.includes(userId)) {

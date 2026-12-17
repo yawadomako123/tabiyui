@@ -238,7 +238,7 @@ function SafetyTeam({ db, demo }) {
 
       <span className="label">Open reports ({reports.length})</span>
       {reports.length ? reports.map((r) => (
-        <p key={r.id} className="small"><FlagIcon size={13} /> <strong>{r.reason}</strong>: {r.targetType} {r.targetType === 'user' ? db.users[r.targetId]?.name : db.trips[r.targetId]?.destination || ''}
+        <p key={r.id} className="small"><FlagIcon size={13} /> <strong>{r.reason}</strong>: {r.targetType} {r.targetType === 'user' ? db.users[r.targetId]?.name : r.targetType === 'comment' ? `“${db.comments?.[r.targetId]?.text?.slice(0, 80) || 'deleted'}”` : db.trips[r.targetId]?.destination || ''}
           {' '}<span className="muted">by {db.users[r.by]?.name || 'someone'}</span> {r.note && <span className="muted">"{r.note}"</span>}</p>
       )) : <p className="muted small">No reports.</p>}
     </div>

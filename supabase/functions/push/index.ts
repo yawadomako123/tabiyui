@@ -13,7 +13,7 @@ if (vapid.pub && vapid.priv) webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT
 
 // Notifications made by someone else for you. (Message and call alerts come from the messages table;
 // "joined" alerts are ones your own app makes for you while it's open.)
-const PUSH_TYPES = new Set(['request', 'accepted', 'declined', 'follow', 'newTrip', 'verified', 'visa', 'tripSoon', 'rateCrew', 'review', 'dreamTrip', 'ideaInterest', 'ideaTrip', 'checkin'])
+const PUSH_TYPES = new Set(['request', 'accepted', 'declined', 'follow', 'newTrip', 'verified', 'visa', 'tripSoon', 'rateCrew', 'review', 'dreamTrip', 'ideaInterest', 'ideaTrip', 'checkin', 'comment'])
 
 type Push = { title: string; body: string; url: string; tag: string; urgent?: boolean }
 

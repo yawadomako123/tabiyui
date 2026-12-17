@@ -13,6 +13,7 @@ export const toTrip = (r) => ({ ...r.data, id: r.id, ownerId: r.owner_id, member
 export const toRequest = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, userId: r.user_id, status: r.status })
 export const toMessage = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, userId: r.user_id })
 export const toReview = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, from: r.reviewer, to: r.reviewee })
+export const toComment = (r) => ({ id: r.id, tripId: r.trip_id, userId: r.user_id, text: r.text, replyTo: r.reply_to || null, createdAt: new Date(r.created_at).getTime() })
 export const toIdea = (r) => ({ ...r.data, id: r.id, userId: r.user_id, interested: [] })
 export const toCheckin = (r) => ({ ...r.data, id: r.id, userId: r.user_id, dueAt: new Date(r.due_at).getTime(), status: r.status, alerted: r.alerted })
 export const toNotification = (r) => ({ ...r.data, id: r.id, userId: r.user_id })
@@ -34,7 +35,7 @@ function withInterest(ideas, interest) {
 }
 
 export async function loadAll(meId) {
-  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews, ideas, interest, checkins, likes] = await Promise.all([
+  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews, ideas, interest, checkins, likes, comments] = await Promise.all([
     rows(supabase.from('profiles').select('*')),
     rows(supabase.from('verifications').select('*')),
     rows(supabase.from('trips').select('*')),
@@ -50,6 +51,7 @@ export async function loadAll(meId) {
     rows(supabase.from('idea_interest').select('*')).catch(() => []),
     rows(supabase.from('checkins').select('*').eq('user_id', meId).eq('status', 'active')).catch(() => []),
     rows(supabase.from('likes').select('user_id,trip_id,photo_id')).catch(() => []),
+    rows(supabase.from('comments').select('*').order('created_at', { ascending: false }).limit(3000)).catch(() => []),
   ])
   const isAdmin = admin.length > 0
   const reports = isAdmin ? await rows(supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(200)) : []
@@ -69,6 +71,7 @@ export async function loadAll(meId) {
     messages: Object.fromEntries(msgs.map((r) => [r.id, toMessage(r)])),
     notifications: notifs.map(toNotification),
     follows: follow, blocks: block, likes: like,
+    comments: Object.fromEntries(comments.map((r) => [r.id, toComment(r)])),
     reviews: Object.fromEntries(reviews.map((r) => [r.id, toReview(r)])),
     ideas: withInterest(ideas, interest),
     checkins: Object.fromEntries(checkins.map((r) => [r.id, toCheckin(r)])),
@@ -177,6 +180,13 @@ export function syncOut(prev, next, meId) {
     for (const p of a) if (!b.has(p)) { const [follower, followee] = p.split('|'); if (follower === meId || followee === meId) run('unfollow', () => supabase.from('follows').delete().match({ follower, followee })) }
   }
 
+  if (prev.comments !== next.comments) {
+    for (const [id, c] of Object.entries(next.comments || {})) {
+      if (!prev.comments?.[id] && c.userId === meId) run('comment', () => supabase.from('comments').insert({ id, trip_id: c.tripId, user_id: meId, text: c.text, reply_to: c.replyTo }))
+    }
+    for (const id of Object.keys(prev.comments || {})) if (!next.comments?.[id]) run('delete comment', () => supabase.from('comments').delete().eq('id', id))
+  }
+
   if (prev.likes !== next.likes) {
     const keys = (o) => new Set(Object.entries(o || {}).flatMap(([k, ids]) => ids.includes(meId) ? [k] : []))
     const a = keys(prev.likes), b = keys(next.likes)
@@ -243,7 +253,7 @@ export function syncOut(prev, next, meId) {
 export const reviewRemote = (userId, approve, note) => run('review', () => supabase.rpc('review_verification', { p_user: userId, p_approve: approve, p_note: note }))
 
 // ---------- live updates ----------
-const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews', 'ideas', 'idea_interest', 'likes']
+const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews', 'ideas', 'idea_interest', 'likes', 'comments']
 export function subscribe(meId, onChange) {
   const ch = supabase.channel('tabiyui-' + meId)
   for (const table of TABLES) ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => onChange(table, p))
