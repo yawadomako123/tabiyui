@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Compass, Layers, Luggage, Plus, MessageCircle, User, Sun, Moon, Users as UsersIcon, Bell,
   Send, Check, Users, X, Rocket, Trash2, Info, ShieldCheck, Link2,
+  BarChart3,
 } from 'lucide-react'
 import { APP_NAME } from './config.js'
 import { useAuth } from './auth.js'
@@ -26,6 +27,7 @@ import Chats from './screens/Chats.jsx'
 import Profile from './screens/Profile.jsx'
 import UserProfile from './screens/UserProfile.jsx'
 import Notifications from './screens/Notifications.jsx'
+import Admin from './screens/Admin.jsx'
 
 const TOAST_ICONS = { send: Send, check: Check, users: Users, x: X, rocket: Rocket, trash: Trash2, info: Info, message: MessageCircle, shield: ShieldCheck, link: Link2, bell: Bell }
 
@@ -129,6 +131,7 @@ function Shell({ authUser, theme, toggleTheme }) {
     postFromSample: (trip) => { setSheetTrip(null); go('post'); setFromSample(trip) },
     openExplore: (view = 'moments') => { sessionStorage.setItem('tabiyui-explore-view', view); setSheetTrip(null); setAlbum(null); setScreenKey((k) => k + 1); go('explore') },
     openIdeas: () => { sessionStorage.setItem('tabiyui-explore-view', 'ideas'); setSheetTrip(null); setScreenKey((k) => k + 1); go('explore') },
+    openUsage: () => { setSheetTrip(null); setAlbum(null); go('usage') },
     openSwipe: (q = '') => { if (q) sessionStorage.setItem('tabiyui-swipe-q', q); setSheetTrip(null); setAlbum(null); setScreenKey((k) => k + 1); go('discover') },
   }), [db.meId])
 
@@ -183,6 +186,9 @@ function Shell({ authUser, theme, toggleTheme }) {
             <button className={cn('side-item', tab === 'alerts' && 'on')} onClick={() => go('alerts')}>
               <Bell size={18} />Notifications{alerts > 0 && <span className="dot-count">{alerts}</span>}
             </button>
+            {db.isAdmin && (
+              <button className={cn('side-item', tab === 'usage' && 'on')} onClick={() => go('usage')}><BarChart3 size={18} />Usage</button>
+            )}
           </nav>
           <div className="side-foot">
             <button className="side-item" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
@@ -214,6 +220,7 @@ function Shell({ authUser, theme, toggleTheme }) {
           {tab === 'chats' && <Chats chatId={chatId} setChatId={(id) => { setChatId(id); setRoomTab('chat') }} roomTab={roomTab} goDiscover={() => go('discover')} />}
           {tab === 'profile' && <Profile authUser={authUser} />}
           {tab === 'alerts' && <Notifications goRequests={goRequests} />}
+          {tab === 'usage' && <Admin back={() => go('profile')} goSafety={() => { go('profile'); setTimeout(() => document.getElementById('safety-team')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150) }} />}
           {tab === 'user' && viewUser && <UserProfile key={viewUser} userId={viewUser} back={() => go(prevTab)} />}
         </main>
 

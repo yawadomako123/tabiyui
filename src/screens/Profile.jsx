@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Pencil, LogOut, FlaskConical, RotateCcw, ShieldCheck, Phone, Ban, Lightbulb, Check, X, Flag as FlagIcon, Trash2, Loader2, UserPlus } from 'lucide-react'
+import { Pencil, LogOut, FlaskConical, RotateCcw, ShieldCheck, Phone, Ban, Lightbulb, Check, X, Flag as FlagIcon, Trash2, Loader2, UserPlus, BarChart3 } from 'lucide-react'
 import ProfileForm from './ProfileForm.jsx'
 import { ProfileView } from './UserProfile.jsx'
 import { Avatar, Button, Field, LogoLoader } from '../components/ui.jsx'
 import { CheckinCard } from '../components/Safety.jsx'
 import { MediaImg, Modal } from '../components/kit.jsx'
 import { VisaCard } from '../components/Visa.jsx'
-import { shareLink } from '../nav.js'
+import { shareLink, useNav } from '../nav.js'
 import { APP_NAME } from '../config.js'
 import { SAFETY_TIPS } from '../config.js'
 import { signOut, deleteAccount } from '../auth.js'
@@ -14,6 +14,7 @@ import { useDb, isRemote, switchUser, resetDemo, verificationOf, setEmergencyCon
 
 export default function Profile({ authUser }) {
   const db = useDb()
+  const nav = useNav()
   const user = db.users[db.meId]
   const [editing, setEditing] = useState(false)
   if (editing) return <ProfileForm initial={user} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
@@ -31,6 +32,9 @@ export default function Profile({ authUser }) {
         <Button variant="outline" className="w-full" onClick={signOut}><LogOut size={16} />Sign out{authUser?.email ? ` (${authUser.email})` : ''}</Button>
         <p className="legal-links muted small"><a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a> · <a href="/terms" target="_blank" rel="noreferrer">Terms of Service</a> · <a href="mailto:hello@nienalabs.com">Contact us</a></p>
         <DeleteAccount />
+        {(db.isAdmin || (import.meta.env.DEV && !isRemote())) && (
+          <Button variant="outline" className="w-full" onClick={nav.openUsage}><BarChart3 size={16} />Usage dashboard{!db.isAdmin ? ' (sample)' : ''}</Button>
+        )}
         {db.isAdmin && <SafetyTeam db={db} />}
         {import.meta.env.DEV && !isRemote() && <DevBox db={db} />}
       </div>
@@ -128,7 +132,7 @@ function SafetyTeam({ db, demo }) {
   const reports = db.reports.filter((r) => r.status === 'open')
   const [open, setOpen] = useState(null)
   return (
-    <div className={demo ? '' : 'card card-pad dev-box'}>
+    <div id={demo ? undefined : 'safety-team'} className={demo ? '' : 'card card-pad dev-box'}>
       {!demo && <div className="dev-title"><ShieldCheck size={16} />Safety team</div>}
       <span className="label">Identity checks waiting ({pending.length})</span>
       {pending.length ? pending.map(([id, v]) => {
