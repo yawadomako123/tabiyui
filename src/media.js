@@ -90,3 +90,16 @@ export function useMedia(id, src) {
   }, [id, src])
   return url
 }
+
+// Same as useMedia, outside React (for drawing share images).
+export async function resolveMedia(id, src) {
+  if (src) return src
+  if (!id) return null
+  if (cache.has(id)) return cache.get(id)
+  if (id.startsWith('sb:')) { const u = publicUrl(id.slice(3)); cache.set(id, u); return u }
+  const v = await getMedia(id)
+  if (!v) return null
+  const u = typeof v === 'string' ? v : URL.createObjectURL(v)
+  cache.set(id, u)
+  return u
+}

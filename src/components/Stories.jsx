@@ -2,7 +2,8 @@
 // Tap the right side for the next one, the left side to go back; photos move on after 5 seconds.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Heart, Volume2, VolumeX, MessageCircle } from 'lucide-react'
+import { X, Heart, Volume2, VolumeX, MessageCircle, Send } from 'lucide-react'
+import { ShareMoment } from './ShareMoment.jsx'
 import { CommentsSheet } from './Comments.jsx'
 import { MediaView } from './kit.jsx'
 import { Avatar, Flag, cn } from './ui.jsx'
@@ -29,19 +30,21 @@ export function Stories({ items, db, title, onClose }) {
   const [paused, setPaused] = useState(false)
   const [burst, setBurst] = useState(0)
   const [commenting, setCommenting] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const sheet = commenting || sharing
   const vid = useRef(null)
   const cur = items[i]
   const next = () => (i < items.length - 1 ? setI(i + 1) : onClose())
   const prev = () => setI(Math.max(0, i - 1))
 
   useEffect(() => {
-    if (!cur || cur.p.type === 'video' || paused || commenting) return
+    if (!cur || cur.p.type === 'video' || paused || sheet) return
     const t = setTimeout(next, 5000)
     return () => clearTimeout(t)
-  }, [i, paused, commenting])
+  }, [i, paused, sheet])
   useEffect(() => {
     const onKey = (e) => {
-      if (commenting) return // typing a comment
+      if (sheet) return // a sheet is open
       if (!['ArrowRight', 'ArrowLeft', 'Escape'].includes(e.key)) return
       e.stopImmediatePropagation()
       if (e.key === 'ArrowRight') next()
@@ -56,8 +59,8 @@ export function Stories({ items, db, title, onClose }) {
     if (!v) return
     v.muted = muted
     v.onended = next
-    if (commenting) v.pause?.(); else v.play?.().catch(() => {})
-  }, [i, muted, commenting])
+    if (sheet) v.pause?.(); else v.play?.().catch(() => {})
+  }, [i, muted, sheet])
 
   if (!cur) return null
   const { p, trip } = cur
@@ -72,7 +75,7 @@ export function Stories({ items, db, title, onClose }) {
         <div className="stories-bars">
           {items.map((it, k) => (
             <span key={it.p.id + k} className={cn(k < i && 'done')}>
-              {k === i && <i className={cn((paused || commenting) && 'paused')} style={{ animationDuration: p.type === 'video' ? `${p.duration || 15}s` : '5s' }} key={i} />}
+              {k === i && <i className={cn((paused || sheet) && 'paused')} style={{ animationDuration: p.type === 'video' ? `${p.duration || 15}s` : '5s' }} key={i} />}
             </span>
           ))}
         </div>
@@ -96,10 +99,12 @@ export function Stories({ items, db, title, onClose }) {
           {p.caption ? <p>{p.caption}</p> : <p className="muted-light">{trip.members.length} travelled together</p>}
           <button className={cn('rail-btn', liked && 'on')} onClick={() => toggleLike(trip.id, p.id)} aria-label={liked ? 'Unlike' : 'Like'}><Heart size={24} fill={liked ? 'currentColor' : 'none'} /><span>{likes || ''}</span></button>
           <button className="rail-btn" onClick={() => setCommenting(true)} aria-label="Comments"><MessageCircle size={24} /><span>{commentsOf(trip.id, db).length || ''}</span></button>
+          <button className="rail-btn" onClick={() => setSharing(true)} aria-label="Share"><Send size={22} /></button>
           <button className="stories-album" onClick={() => { onClose(); nav.openAlbum(trip.id) }}>See album</button>
         </div>
       </div>
       {commenting && <CommentsSheet trip={trip} onClose={() => setCommenting(false)} />}
+      {sharing && <ShareMoment trip={trip} photo={p} db={db} onClose={() => setSharing(false)} />}
     </div>,
     document.body
   )

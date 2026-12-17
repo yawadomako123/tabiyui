@@ -4,15 +4,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Heart, Share2, Users, Volume2, VolumeX, MapPin, Map as MapIcon, Lightbulb, Clapperboard, Sparkles, Plane, CalendarDays, Images, Layers, MessageCircle } from 'lucide-react'
 import { CommentsSheet } from '../components/Comments.jsx'
+import { ShareMoment } from '../components/ShareMoment.jsx'
 import Discover from './Discover.jsx'
 import Travelers from './Travelers.jsx'
 import { MediaView, FollowButton, Verified } from '../components/kit.jsx'
 import { Avatar, Button, Flag, cn } from '../components/ui.jsx'
 import { Cover, fmtDates } from '../components/bits.jsx'
-import { useNav, shareLink } from '../nav.js'
+import { useNav } from '../nav.js'
 import { countryName } from '../config.js'
 import { sampleTrips } from '../samples.js'
-import { useDb, isBlockedPair, isPast, isFull, spotsLeft, vibeMatch, likesOf, likedByMe, toggleLike, commentsOf, toast } from '../store.js'
+import { useDb, isBlockedPair, isPast, isFull, spotsLeft, vibeMatch, likesOf, likedByMe, toggleLike, commentsOf } from '../store.js'
 
 const VIEWS = [
   { id: 'moments', label: 'Moments', icon: Clapperboard },
@@ -126,6 +127,7 @@ function AlbumReel({ trip, db, muted, setMuted }) {
   const [i, setI] = useState(0)
   const [burst, setBurst] = useState(0)
   const [commenting, setCommenting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const lastTap = useRef(0)
   const p = photos[Math.min(i, photos.length - 1)]
   const host = db.users[trip.ownerId]
@@ -154,10 +156,7 @@ function AlbumReel({ trip, db, muted, setMuted }) {
       if (p.type === 'video') setTimeout(() => { if (lastTap.current === t) setMuted(!muted) }, 310)
     }
   }
-  async function share() {
-    const r = await shareLink({ title: `${trip.destination} on Tabiyui`, text: `Look at this ${trip.destination} trip on Tabiyui`, url: `${location.origin}/?trip=${encodeURIComponent(trip.id)}` })
-    if (r === 'copied') toast('Link copied', 'check')
-  }
+  const share = () => setSharing(true)
 
   return (
     <div className="reel-inner" ref={ref} onClick={onTap}>
@@ -211,6 +210,7 @@ function AlbumReel({ trip, db, muted, setMuted }) {
         </div>
       </div>
       {commenting && <CommentsSheet trip={trip} onClose={() => setCommenting(false)} />}
+      {sharing && <ShareMoment trip={trip} photo={p} db={db} onClose={() => setSharing(false)} />}
     </div>
   )
 }
