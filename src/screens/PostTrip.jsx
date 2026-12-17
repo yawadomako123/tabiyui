@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Minus, Plus, ImagePlus, Check, Trash2, MessageCircle, Venus, ShieldCheck, Lightbulb } from 'lucide-react'
-import { VIBES, BUDGETS, COVERS, COUNTRIES, countryName } from '../config.js'
+import { VIBES, BUDGETS, COVERS, COUNTRIES, ALL_COUNTRIES, countryName } from '../config.js'
 import { createTrip, toast, useDb, ideaBecameTrip, fmtWhen } from '../store.js'
 import { IdeaForm } from '../components/Ideas.jsx'
 import { readImage } from '../lib.js'
@@ -88,14 +88,14 @@ export default function PostTrip({ onPosted, ideaId, preset }) {
               placeholder="e.g. Dubai"
               onChange={(c) => setF((p) => ({
                 ...p, destination: c.city, destLat: c.lat, destLon: c.lon,
-                country: c.countryCode && COUNTRIES.some(([code]) => code === c.countryCode) ? c.countryCode : p.country,
+                country: c.countryCode && ALL_COUNTRIES.some(([code]) => code === c.countryCode) ? c.countryCode : p.country,
               }))}
             />
           </Field>
           <Field label="Country">
             <select className="input" value={f.country} onChange={(e) => set('country', e.target.value)}>
               <option value="">Select a country</option>
-              {COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              {ALL_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
             </select>
           </Field>
         </div>

@@ -1,3 +1,4 @@
+import COUNTRY_NAMES from './countries.json'
 import {
   Umbrella, UtensilsCrossed, Music, Mountain, Landmark, Leaf, ShoppingBag,
   Trees, Camera, Gem, Backpack, Sunrise, Moon,
@@ -52,15 +53,19 @@ export const COUNTRIES = [
   ['kr', 'South Korea'], ['th', 'Thailand'], ['id', 'Indonesia'], ['vn', 'Vietnam'], ['in', 'India'],
   ['mv', 'Maldives'], ['sg', 'Singapore'], ['qa', 'Qatar'], ['sa', 'Saudi Arabia'], ['au', 'Australia'],
 ].sort((a, b) => a[1].localeCompare(b[1]))
-export const countryName = (code) => COUNTRIES.find((c) => c[0] === code)?.[1] ?? ''
+// Every country, for picking where a trip or idea goes. COUNTRIES above is the short list of popular
+// places used for "Dream places".
+export const ALL_COUNTRIES = Object.entries(COUNTRY_NAMES).map(([c, n]) => [c.toLowerCase(), n]).sort((a, b) => a[1].localeCompare(b[1]))
+export const countryName = (code) => ALL_COUNTRIES.find((c) => c[0] === code)?.[1] ?? ''
 
+const codes = (s) => s.split(' ')
 export const REGIONS = [
-  { id: 'africa', label: 'Africa', codes: ['gh', 'ng', 'za', 'ke', 'tz', 'ma', 'eg', 'rw', 'sn', 'mu', 'sc'] },
-  { id: 'europe', label: 'Europe', codes: ['gb', 'fr', 'es', 'it', 'pt', 'gr', 'de', 'nl', 'ch', 'tr'] },
-  { id: 'mideast', label: 'Middle East', codes: ['ae', 'qa', 'sa'] },
-  { id: 'americas', label: 'Americas', codes: ['us', 'ca', 'mx', 'br', 'co', 'jm'] },
-  { id: 'asia', label: 'Asia', codes: ['jp', 'kr', 'th', 'id', 'vn', 'in', 'mv', 'sg'] },
-  { id: 'oceania', label: 'Oceania', codes: ['au'] },
+  { id: 'africa', label: 'Africa', codes: codes('dz ao bj bw bf bi cv cm cf td km cg cd ci dj eg gq er sz et ga gm gh gn gw ke ls lr ly mg mw ml mr mu ma mz na ne ng rw st sn sc sl so za ss sd tz tg tn ug zm zw') },
+  { id: 'europe', label: 'Europe', codes: codes('ad al am at az ba be bg by ch cy cz de dk ee es fi fr gb ge gr hr hu ie is it li lt lu lv mc md me mk mt nl no pl pt ro rs ru se si sk sm tr ua va xk') },
+  { id: 'mideast', label: 'Middle East', codes: codes('ae bh iq ir il jo kw lb om ps qa sa sy ye') },
+  { id: 'americas', label: 'Americas', codes: codes('ag ar bb bo br bs bz ca cl co cr cu dm do ec gd gt gy hn ht jm kn lc mx ni pa pe py sr sv tt us uy vc ve') },
+  { id: 'asia', label: 'Asia', codes: codes('af bd bn bt cn hk id in jp kg kh kp kr kz la lk mm mn mo mv my np ph pk sg th tj tl tm tw uz vn') },
+  { id: 'oceania', label: 'Oceania', codes: codes('au fj fm ki mh nr nz pg pw sb to tv vu ws') },
 ]
 
 export const GENDERS = [

@@ -106,7 +106,7 @@ export function Badges({ userId, self }) {
   if (!earned.length && !locked.length) return null
   return (
     <div className="card card-pad badges">
-      <span className="label">Badges {self && <span className="muted xsmall">· {earned.length} of {BADGES.length}</span>}</span>
+      <span className="label">Badges {self && <span className="muted xsmall">{earned.length} of {BADGES.length} earned</span>}</span>
       <ul className="badge-list">
         {earned.map((b) => <li key={b.id} className="badge-item earned" title={b.how}><span className="badge-ico"><b.icon size={18} /></span>{b.label}</li>)}
         {locked.map((b) => <li key={b.id} className="badge-item locked" title={b.how}><span className="badge-ico"><Lock size={14} /></span><span>{b.label}<span className="muted xsmall block">{b.how}</span></span></li>)}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Lightbulb, Plus, Hand, Trash2, Rocket, CalendarDays } from 'lucide-react'
-import { COUNTRIES, countryName } from '../config.js'
+import { COUNTRIES, ALL_COUNTRIES, countryName } from '../config.js'
 import { useDb, liveIdeas, postIdea, removeIdea, toggleInterest, fmtWhen, toast, today } from '../store.js'
 import { useNav } from '../nav.js'
 import CityPicker from './CityPicker.jsx'
@@ -122,12 +122,12 @@ export function IdeaForm({ onClose, initial }) {
         <Field label="Where to?">
           <CityPicker value={{ city: f.destination, lat: f.lat }} placeholder="e.g. Zanzibar"
             onChange={(c) => setF((p) => ({ ...p, destination: c.city, lat: c.lat, lon: c.lon,
-              country: c.countryCode && COUNTRIES.some(([code]) => code === c.countryCode) ? c.countryCode : p.country }))} />
+              country: c.countryCode && ALL_COUNTRIES.some(([code]) => code === c.countryCode) ? c.countryCode : p.country }))} />
         </Field>
         <Field label="Country">
           <select className="input" value={f.country} onChange={(e) => set('country', e.target.value)}>
             <option value="">Select a country</option>
-            {COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            {ALL_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
         </Field>
         <Field label="When are you thinking?">

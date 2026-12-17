@@ -223,9 +223,14 @@ function OpenTripReel({ trip, db }) {
   const host = db.users[trip.ownerId]
   const crew = trip.members.map((id) => db.users[id]).filter(Boolean)
   const left = spotsLeft(trip)
+  // No photo of their own: show the place, from Wikipedia, like the spotlights.
+  const ref = useRef(null)
+  const near = useInView(ref, 0.01)
+  const img = useWikiImage(!trip.photo && (near || wikiCache.has(trip.destination)) ? trip.destination : '')
   return (
-    <div className="reel-inner reel-open" onClick={(e) => { if (!e.target.closest('button')) nav.openTrip(trip.id) }}>
+    <div className="reel-inner reel-open" ref={ref} onClick={(e) => { if (!e.target.closest('button')) nav.openTrip(trip.id) }}>
       <Cover trip={trip} className="reel-cover" />
+      {img && <img className="reel-media reel-photo" src={img} alt={trip.destination} loading="lazy" onLoad={(e) => e.currentTarget.classList.add('in')} onError={(e) => { e.currentTarget.style.display = 'none' }} />}
       <div className="reel-shade" />
       <div className="reel-top"><span className="reel-tag reel-tag-hot"><Sparkles size={12} />Looking for {left} more</span></div>
       <div className="reel-info">
@@ -240,6 +245,7 @@ function OpenTripReel({ trip, db }) {
           <Button size="sm" onClick={() => nav.openTrip(trip.id)}><Plane size={15} />See the trip</Button>
           <Button size="sm" variant="outline" className="btn-glass" onClick={() => nav.openSwipe('')}><Layers size={15} />Swipe more trips</Button>
         </div>
+        {img && <p className="reel-credit">Photo of {trip.destination}: Wikipedia</p>}
       </div>
     </div>
   )
@@ -247,6 +253,23 @@ function OpenTripReel({ trip, db }) {
 
 // Destination spotlight: a labelled photo from Wikipedia while there are few crew moments.
 const wikiCache = new Map()
+// The original photo can be 4 MB or more. Wikimedia serves resized copies at set widths; 1280px
+// (about 300 KB) is sharp on a phone. Smaller originals are used as they are.
+// A page's main picture is sometimes a map, flag or seal; only real photos (JPEGs) are used.
+const NOT_A_PHOTO = /map|locator|location|flag|seal|coat_of_arms|emblem|logo|landsat|satellite|osm|marker|diagram|ISS\d|from_space/i
+const isPhoto = (url = '') => /\.jpe?g(\/|\?|$)/i.test(url) && !NOT_A_PHOTO.test(decodeURIComponent(url.split('/').pop() || ''))
+const sized = (url) => url.replace(/\/\d+px-/, '/1280px-')
+function wikiPhoto(j) {
+  const orig = j?.originalimage, thumb = j?.thumbnail?.source
+  if (!isPhoto(orig?.source || thumb)) return null
+  if (thumb && orig?.width > 1280 && /\/\d+px-/.test(thumb)) return sized(thumb)
+  return orig?.source || thumb || null
+}
+// Otherwise the first photo further down the article.
+const firstPhoto = (j) => {
+  const src = (j?.items || []).filter((i) => i.type === 'image' && i.srcset?.[0]?.src).map((i) => 'https:' + i.srcset[0].src).find((u) => isPhoto(u) && /\/\d+px-/.test(u))
+  return src ? sized(src) : null
+}
 function useWikiImage(title) {
   const [img, setImg] = useState(() => wikiCache.get(title))
   useEffect(() => {
@@ -255,7 +278,8 @@ function useWikiImage(title) {
     let alive = true
     fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`)
       .then((r) => r.ok ? r.json() : null)
-      .then((j) => { const u = j?.originalimage?.source || j?.thumbnail?.source || null; wikiCache.set(title, u); if (alive) setImg(u) })
+      .then((j) => wikiPhoto(j) || fetch(`https://en.wikipedia.org/api/rest_v1/page/media-list/${encodeURIComponent(title)}`).then((r) => r.ok ? r.json() : null).then(firstPhoto))
+      .then((u) => { wikiCache.set(title, u || null); if (alive) setImg(u || null) })
       .catch(() => { wikiCache.set(title, null); if (alive) setImg(null) })
     return () => { alive = false }
   }, [title])
@@ -270,7 +294,8 @@ function SpotReel({ trip, db }) {
   const open = Object.values(db.trips).filter((t) => t.country === trip.country && !isPast(t) && !isFull(t) && !t.members.includes(db.meId)).length
   return (
     <div className="reel-inner reel-spot" ref={ref}>
-      {img ? <img className="reel-media" src={img} alt={trip.destination} loading="lazy" /> : <Cover trip={trip} className="reel-cover" />}
+      <Cover trip={trip} className="reel-cover" />
+      {img && <img className="reel-media reel-photo" src={img} alt={trip.destination} loading="lazy" onLoad={(e) => e.currentTarget.classList.add('in')} onError={(e) => { e.currentTarget.style.display = 'none' }} />}
       <div className="reel-shade" />
       <div className="reel-top"><span className="reel-tag"><MapPin size={12} />Destination spotlight</span></div>
       <div className="reel-info">

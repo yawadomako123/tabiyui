@@ -1162,7 +1162,7 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 .pass-vibes { display: flex; flex-wrap: wrap; gap: .3rem; }
 .pass-vibes .chip { height: 26px; font-size: .76rem; padding: 0 .55rem; gap: .3rem; cursor: default; }
 .pass-vibe-more { display: none !important; }
-@container (max-height: 410px) { .pass-vibe-extra { display: none !important; } .pass-vibe-more { display: inline-flex !important; } }
+@container (max-height: 480px) { .pass-vibe-extra { display: none !important; } .pass-vibe-more { display: inline-flex !important; } }
 @container (max-height: 320px) { .pass-vibe-extra, .pass-vibes .chip:nth-child(3) { display: none !important; } }
 
 /* ---------- chat: days, times, reactions, replies ---------- */
@@ -1390,3 +1390,9 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 .hbar-val em { font-style: normal; font-weight: 450; color: var(--muted-foreground); font-size: .76rem; margin-left: .3rem; }
 .usage .row-head { flex-wrap: nowrap; align-items: flex-start; }
 .usage .row-head .icon-btn { flex: none; margin-top: .3rem; }
+.reel-photo { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; }
+.reel-photo.in { opacity: 1; }
+/* The ticket details, visa line and host row always keep their full height; if space runs out,
+   the vibe chips are what gets cut, a whole row at a time. */
+.pass-stub > .pass-grid, .pass-stub > .trip-visa, .pass-stub > .pass-foot { flex: none; }
+.pass-vibes { flex: 0 1 auto; min-height: 26px; overflow: hidden; }
