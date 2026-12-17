@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plane, PlaneLanding, BedDouble, Ticket, ExternalLink, Share2, Users, CarTaxiFront, CheckCircle2, Clock3, Pencil, Home } from 'lucide-react'
+import { Plane, PlaneLanding, BedDouble, Ticket, ExternalLink, Share2, Users, CarTaxiFront, CheckCircle2, Clock3, Pencil, Home, RotateCcw } from 'lucide-react'
 import { Avatar, Badge, Button, Field, cn } from './ui.jsx'
 import { nearestAirport } from '../airports.js'
 import { flightLinks, stayLinks, activityLinks, hasAffiliate } from '../links.js'
@@ -190,15 +190,49 @@ function LinkGrid({ links }) {
 }
 
 function MyFlight({ trip, mine }) {
-  const [editing, setEditing] = useState(!mine?.booked)
+  const booked = !!mine?.booked
+  const [editing, setEditing] = useState(!booked)
+  const [confirmUndo, setConfirmUndo] = useState(false)
   const [flight, setFlight] = useState(mine?.flight || '')
   const [arrive, setArrive] = useState(mine?.arrive || `${trip.start}T12:00`)
 
-  if (!editing) {
-    return <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil size={14} />Edit my flight</Button>
+  function unbook() {
+    const before = mine
+    setTravel(trip.id, null)
+    setConfirmUndo(false); setEditing(true); setFlight(''); setArrive(`${trip.start}T12:00`)
+    toast('Marked as not booked. The crew can see you still need a flight.', 'check', { label: 'Undo', run: () => { setTravel(trip.id, before); setEditing(false); setFlight(before.flight || ''); setArrive(before.arrive) } })
+  }
+
+  if (booked && !editing) {
+    return (
+      <div className="my-flight-card">
+        <div className="mfc-head">
+          <span className="mfc-icon"><Plane size={16} /></span>
+          <div className="grow min0">
+            <span className="strong">Your flight is booked</span>
+            <span className="muted small">{[mine.flight, mine.arrive && `lands ${fmtArrive(mine.arrive)}`].filter(Boolean).join(' · ') || 'No details added'}</span>
+          </div>
+          <CheckCircle2 size={18} className="ok" />
+        </div>
+        {confirmUndo ? (
+          <div className="mfc-confirm">
+            <span className="small">Mark your flight as <b>not booked</b>? The crew will see you're still looking.</span>
+            <div className="row-actions">
+              <Button size="sm" variant="destructive" onClick={unbook}><RotateCcw size={14} />Yes, not booked</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmUndo(false)}>Keep it</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="row-actions">
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil size={14} />Edit details</Button>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmUndo(true)}><RotateCcw size={14} />I haven't booked yet</Button>
+          </div>
+        )}
+      </div>
+    )
   }
   return (
-    <form className="my-flight" onSubmit={(e) => { e.preventDefault(); setTravel(trip.id, { booked: true, flight: flight.trim(), arrive }); setEditing(false); toast('Your arrival is saved', 'check') }}>
+    <form className="my-flight" onSubmit={(e) => { e.preventDefault(); setTravel(trip.id, { booked: true, flight: flight.trim(), arrive }); setEditing(false); toast(booked ? 'Flight details updated' : 'Your arrival is saved', 'check') }}>
       <div className="grid-2">
         <Field label="Flight number" hint="Optional">
           <input className="input" value={flight} onChange={(e) => setFlight(e.target.value.toUpperCase())} placeholder="e.g. KQ 512" maxLength={10} />
@@ -208,8 +242,8 @@ function MyFlight({ trip, mine }) {
         </Field>
       </div>
       <div className="row-actions">
-        <Button size="sm" disabled={!arrive}><CheckCircle2 size={15} />I've booked my flight</Button>
-        {mine?.booked && <Button size="sm" variant="ghost" type="button" onClick={() => setEditing(false)}>Cancel</Button>}
+        <Button size="sm" disabled={!arrive}><CheckCircle2 size={15} />{booked ? 'Save changes' : "I've booked my flight"}</Button>
+        {booked && <Button size="sm" variant="ghost" type="button" onClick={() => { setEditing(false); setFlight(mine.flight || ''); setArrive(mine.arrive) }}>Don't change</Button>}
       </div>
     </form>
   )

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft, SendHorizontal, MessagesSquare, Lock, Users, MessageCircle, Plane, ExternalLink,
-  Phone, Video, Plus, ImagePlus, BarChart3, CalendarDays, Images, Info, PhoneIncoming, Flag as FlagIcon, EyeOff, ThumbsUp,
+  Phone, Video, Plus, ImagePlus, BarChart3, CalendarDays, Images, Info, PhoneIncoming, Flag as FlagIcon, EyeOff, ThumbsUp, Reply, Copy, Trash2, X,
 } from 'lucide-react'
 import TravelPanel from '../components/TravelPanel.jsx'
 import PlanPanel from '../components/PlanPanel.jsx'
@@ -17,7 +17,7 @@ import { readImage } from '../lib.js'
 import { useNav } from '../nav.js'
 import {
   useDb, messagesFor, canChat, spotsLeft, sendMessage, sendMedia, markRead, unreadCount, msgPreview,
-  setViewing, startCall, joinCall, inCall, isBlockedPair, toast, countdown, isPast, unratedCount,
+  setViewing, startCall, joinCall, inCall, isBlockedPair, toast, countdown, isPast, unratedCount, reactTo, unsendMessage, REACTIONS,
 } from '../store.js'
 
 // On wide screens the list and the open chat sit side by side.
@@ -120,7 +120,10 @@ function ChatRoom({ tripId, initialTab, back }) {
   const [viewer, setViewer] = useState(null)
   const [reporting, setReporting] = useState(null)
   const [rating, setRating] = useState(false)
+  const [action, setAction] = useState(null) // message whose reaction / reply bar is open
+  const [replyTo, setReplyTo] = useState(null)
   const endRef = useRef(null)
+  const inputRef = useRef(null)
   const msgs = trip ? messagesFor(tripId, db) : []
 
   useEffect(() => { setViewing(tab === 'chat' ? tripId : null); return () => setViewing(null) }, [tripId, tab])
@@ -139,8 +142,9 @@ function ChatRoom({ tripId, initialTab, back }) {
 
   function send(e) {
     e.preventDefault()
-    sendMessage(tripId, text)
+    sendMessage(tripId, text, replyTo?.id)
     setText('')
+    setReplyTo(null)
   }
   async function sendPhoto(e) {
     const file = e.target.files?.[0]
@@ -213,26 +217,60 @@ function ChatRoom({ tripId, initialTab, back }) {
       )}
 
       {tab === 'chat' && <>
-        <div className="msgs">
+        <div className="msgs" onPointerDown={(e) => { if (action && !e.target.closest('.msg-actions, .msg-more, .pressable')) setAction(null) }}>
           {msgs.map((m, i) => {
-            if (m.system) return <div key={m.id} className="sys">{m.text}</div>
+            const day = dayLabel(m.createdAt)
+            const divider = day !== (msgs[i - 1] && dayLabel(msgs[i - 1].createdAt)) && <div className="day-divider"><span>{day}</span></div>
+            if (m.system) return <Fragment key={m.id}>{divider}<div className="sys">{m.text}</div></Fragment>
             const mine = m.userId === db.meId
             const u = db.users[m.userId]
-            const first = msgs[i - 1]?.userId !== m.userId || msgs[i - 1]?.system
-            if (!mine && isBlockedPair(db.meId, m.userId, db)) return <div key={m.id} className="sys"><EyeOff size={12} /> Message from someone you blocked</div>
+            const first = !!divider || msgs[i - 1]?.userId !== m.userId || msgs[i - 1]?.system
+            if (!mine && isBlockedPair(db.meId, m.userId, db)) return <Fragment key={m.id}>{divider}<div className="sys"><EyeOff size={12} /> Message from someone you blocked</div></Fragment>
+            const quoted = m.replyTo && db.messages[m.replyTo]
             return (
-              <div key={m.id} className={cn('msg', mine && 'mine', first && 'first', m.kind !== 'text' && 'msg-rich')}>
-                {!mine && <span className="msg-avatar">{first && <button className="avatar-btn" onClick={() => nav.openUser(u.id)} aria-label={`${u?.name}'s profile`}><Avatar user={u} size={28} /></button>}</span>}
-                <div className="msg-col">
-                  {!mine && first && <div className="msg-name"><UserLink user={u} /></div>}
-                  <Bubble m={m} db={db} trip={trip} onPhoto={() => setViewer({ list: [{ id: m.id, userId: m.userId, mediaId: m.mediaId, caption: m.text }], i: 0 })} />
+              <Fragment key={m.id}>
+                {divider}
+                <div id={'msg-' + m.id} className={cn('msg', mine && 'mine', first && 'first', m.kind !== 'text' && 'msg-rich', action === m.id && 'msg-active')}>
+                  {!mine && <span className="msg-avatar">{first && <button className="avatar-btn" onClick={() => nav.openUser(u.id)} aria-label={`${u?.name}'s profile`}><Avatar user={u} size={28} /></button>}</span>}
+                  <div className="msg-col">
+                    {!mine && first && <div className="msg-name"><UserLink user={u} /></div>}
+                    {quoted && (
+                      <button className="msg-quote" onClick={() => document.getElementById('msg-' + quoted.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+                        <Reply size={12} /><span className="strong">{quoted.userId === db.meId ? 'You' : db.users[quoted.userId]?.name}</span><span className="ellipsis">{msgPreview(quoted)}</span>
+                      </button>
+                    )}
+                    <Pressable disabled={m.unsent} onLongPress={() => setAction(action === m.id ? null : m.id)} onDoubleTap={() => reactTo(m.id, '❤️')}>
+                      {m.unsent ? <div className="bubble bubble-unsent">{mine ? 'You removed this message' : 'Message removed'}</div>
+                        : <Bubble m={m} db={db} trip={trip} onPhoto={() => setViewer({ list: [{ id: m.id, userId: m.userId, mediaId: m.mediaId, caption: m.text }], i: 0 })} />}
+                    </Pressable>
+                    <Reactions m={m} db={db} />
+                    {(m.id === msgs.at(-1)?.id || msgs[i + 1]?.userId !== m.userId || msgs[i + 1]?.system) && <span className="msg-time">{clock(m.createdAt)}</span>}
+                    {action === m.id && (
+                      <div className="msg-actions" role="menu">
+                        <div className="msg-emojis">{REACTIONS.map((e) => <button key={e} className={cn(m.reactions?.[e]?.includes(db.meId) && 'on')} onClick={() => { reactTo(m.id, e); setAction(null) }} aria-label={'React ' + e}>{e}</button>)}</div>
+                        <div className="msg-buttons">
+                          <button onClick={() => { setReplyTo(m); setAction(null); inputRef.current?.focus() }}><Reply size={14} />Reply</button>
+                          {m.text && <button onClick={() => { navigator.clipboard?.writeText(m.text).then(() => toast('Copied', 'check')).catch(() => {}); setAction(null) }}><Copy size={14} />Copy</button>}
+                          {mine ? <button className="danger" onClick={() => { unsendMessage(m.id); setAction(null); toast('Message removed', 'check') }}><Trash2 size={14} />Unsend</button>
+                            : <button onClick={() => { setReporting({ type: 'message', id: m.id, userId: m.userId, label: 'this message' }); setAction(null) }}><FlagIcon size={14} />Report</button>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {!m.unsent && <button className="msg-more" onClick={() => setAction(action === m.id ? null : m.id)} aria-label="React or reply"><Plus size={13} /></button>}
                 </div>
-                {!mine && <button className="msg-report" onClick={() => setReporting({ type: 'message', id: m.id, userId: m.userId, label: 'this message' })} aria-label="Report message"><FlagIcon size={12} /></button>}
-              </div>
+              </Fragment>
             )
           })}
           <div ref={endRef} />
         </div>
+        {open && replyTo && (
+          <div className="reply-bar">
+            <Reply size={15} />
+            <span className="grow min0"><span className="strong small">Replying to {replyTo.userId === db.meId ? 'yourself' : db.users[replyTo.userId]?.name}</span><span className="muted xsmall ellipsis">{msgPreview(replyTo)}</span></span>
+            <Button size="icon" variant="ghost" onClick={() => setReplyTo(null)} aria-label="Cancel reply"><X size={16} /></Button>
+          </div>
+        )}
         {open ? (
           <form className="composer" onSubmit={send}>
             {!recording && (
@@ -246,7 +284,7 @@ function ChatRoom({ tripId, initialTab, back }) {
                 )}
               </div>
             )}
-            {!recording && <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Message your crew…" maxLength={1000} aria-label="Message" />}
+            {!recording && <input ref={inputRef} className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Message your crew…" maxLength={1000} aria-label="Message" />}
             {text.trim() && !recording
               ? <Button size="icon" aria-label="Send"><SendHorizontal size={18} /></Button>
               : <VoiceRecorder tripId={tripId} onState={setRecording} />}
@@ -256,6 +294,50 @@ function ChatRoom({ tripId, initialTab, back }) {
       {poll && <PollDialog tripId={tripId} onClose={() => setPoll(false)} />}
       {viewer && <Lightbox photos={viewer.list} index={viewer.i} users={db.users} onClose={() => setViewer(null)} />}
       {reporting && <ReportDialog target={reporting} onClose={() => setReporting(null)} />}
+    </div>
+  )
+}
+
+const clock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+function dayLabel(t) {
+  const d = new Date(t), today = new Date(), y = new Date(); y.setDate(today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return 'Today'
+  if (d.toDateString() === y.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() && { year: 'numeric' }) })
+}
+
+// Press and hold (or right-click) opens reactions and reply; a double tap sends a heart.
+function Pressable({ children, onLongPress, onDoubleTap, disabled }) {
+  const timer = useRef(null), lastTap = useRef(0), held = useRef(false)
+  if (disabled) return children
+  const clear = () => clearTimeout(timer.current)
+  return (
+    <div className="pressable"
+      onPointerDown={(e) => { if (e.button) return; held.current = false; timer.current = setTimeout(() => { held.current = true; navigator.vibrate?.(15); onLongPress() }, 450) }}
+      onPointerUp={clear} onPointerLeave={clear} onPointerCancel={clear} onPointerMove={(e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clear() }}
+      onContextMenu={(e) => { e.preventDefault(); clear(); onLongPress() }}
+      onClickCapture={(e) => { if (held.current) { e.preventDefault(); e.stopPropagation(); held.current = false } }}
+      onClick={(e) => {
+        if (e.target.closest('a, button, audio, input')) return
+        const t = Date.now()
+        if (t - lastTap.current < 300) { onDoubleTap(); lastTap.current = 0 } else lastTap.current = t
+      }}>
+      {children}
+    </div>
+  )
+}
+
+function Reactions({ m, db }) {
+  const list = Object.entries(m.reactions || {}).filter(([, ids]) => ids.length)
+  if (!list.length || m.unsent) return null
+  return (
+    <div className="reactions">
+      {list.map(([e, ids]) => (
+        <button key={e} className={cn('reaction', ids.includes(db.meId) && 'on')} onClick={() => reactTo(m.id, e)}
+          title={ids.map((id) => id === db.meId ? 'You' : db.users[id]?.name).filter(Boolean).join(', ')}>
+          {e}{ids.length > 1 && <span>{ids.length}</span>}
+        </button>
+      ))}
     </div>
   )
 }

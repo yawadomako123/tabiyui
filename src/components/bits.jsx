@@ -1,7 +1,7 @@
 import { CalendarDays, Wallet, Users, MapPin, Sparkles, Navigation, Plane, Bookmark, ShieldCheck, Venus, Lightbulb } from 'lucide-react'
 import { Verified, UserLink } from './kit.jsx'
 import { useNav } from '../nav.js'
-import { countryName, BUDGETS } from '../config.js'
+import { countryName, BUDGETS, vibe } from '../config.js'
 import { spotsLeft, vibeMatch, isSaved, toggleSave, toast, isPast, countdown } from '../store.js'
 import { TripVisa } from './Visa.jsx'
 import { Avatar, Flag, VibeChips, Badge } from './ui.jsx'
@@ -100,6 +100,19 @@ const code3 = (name = '') => {
 const shortDate = (d) => new Date(d + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 const nightsOf = (t) => Math.max(1, Math.round((new Date(t.end + 'T00:00') - new Date(t.start + 'T00:00')) / 864e5))
 
+// Every vibe, wrapped onto as many lines as needed (a sideways-scrolling row would fight the swipe).
+// On short cards only the first three show, with a "+N" for the rest.
+function PassVibes({ ids = [] }) {
+  const list = ids.map(vibe).filter(Boolean)
+  if (!list.length) return null
+  return (
+    <div className="pass-vibes">
+      {list.map((v, i) => { const Icon = v.icon; return <span key={v.id} className={'chip chip-sm' + (i >= 3 ? ' pass-vibe-extra' : '')}><Icon size={12} strokeWidth={2} />{v.label}</span> })}
+      {list.length > 3 && <span className="chip chip-sm pass-vibe-more">+{list.length - 3}</span>}
+    </div>
+  )
+}
+
 // The Discover card: a boarding pass. Photo on the ticket, a torn perforation, then the stub with
 // every detail in its own labelled box. It always fits the card: nothing scrolls or hides underneath.
 export function PassCard({ trip, db, mode }) {
@@ -146,7 +159,7 @@ export function PassCard({ trip, db, mode }) {
           <div><dt>{trip.sample ? 'Host' : 'Spots'}</dt><dd>{trip.sample ? 'You?' : spotsLeft(trip)}</dd></div>
         </dl>
         <TripVisa trip={trip} user={meUser} />
-        <VibeChips ids={trip.vibes} />
+        <PassVibes ids={trip.vibes} />
         {trip.description && <p className="pass-desc">{trip.description}</p>}
         <div className="pass-foot">
           {trip.sample ? (

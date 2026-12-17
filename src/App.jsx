@@ -6,7 +6,7 @@ import {
 import { APP_NAME } from './config.js'
 import { useAuth } from './auth.js'
 import { NavContext, captureInvite, peekInvite, clearInvite, readLink } from './nav.js'
-import { useDb, useToasts, attachSession, detachSession, sessionReady, retrySession, pendingCount, unreadTotal, unreadNotifs, verificationOf } from './store.js'
+import { useDb, useToasts, dismissToast, attachSession, detachSession, sessionReady, retrySession, pendingCount, unreadTotal, unreadNotifs, verificationOf } from './store.js'
 import { Avatar, Logo, LogoLoader, Button, cn } from './components/ui.jsx'
 import TripSheet from './components/TripSheet.jsx'
 import AlbumModal from './components/Album.jsx'
@@ -237,7 +237,7 @@ function Toasts() {
     <div className="toasts" aria-live="polite">
       {toasts.map((t) => {
         const Icon = TOAST_ICONS[t.icon] || Info
-        return <div key={t.id} className="toast"><span className="toast-icon"><Icon size={15} /></span>{t.text}</div>
+        return <div key={t.id} className="toast"><span className="toast-icon"><Icon size={15} /></span><span className="grow">{t.text}</span>{t.action && <button className="toast-action" onClick={() => { t.action.run(); dismissToast(t.id) }}>{t.action.label}</button>}</div>
       })}
     </div>
   )

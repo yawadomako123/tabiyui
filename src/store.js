@@ -200,12 +200,13 @@ const setTrip = (id, patch) => { db.trips = { ...db.trips, [id]: { ...db.trips[i
 let toasts = []
 const toastListeners = new Set()
 // icon: 'send' | 'check' | 'users' | 'message' | 'x' | 'rocket' | 'trash' | 'info' | 'shield' | 'link' | 'bell'
-export function toast(text, icon = 'info') {
-  const t = { id: uid(), text, icon }
+export function toast(text, icon = 'info', action) {
+  const t = { id: uid(), text, icon, action }
   toasts = [...toasts, t]
   toastListeners.forEach((l) => l())
-  setTimeout(() => { toasts = toasts.filter((x) => x.id !== t.id); toastListeners.forEach((l) => l()) }, 3500)
+  setTimeout(() => { toasts = toasts.filter((x) => x.id !== t.id); toastListeners.forEach((l) => l()) }, action ? 6000 : 3500)
 }
+export function dismissToast(id) { toasts = toasts.filter((x) => x.id !== id); toastListeners.forEach((l) => l()) }
 export function useToasts() {
   return useSyncExternalStore((cb) => { toastListeners.add(cb); return () => toastListeners.delete(cb) }, () => toasts)
 }
@@ -289,7 +290,7 @@ export function discoverDeck(d = db, mode = 'nearby') {
 export const requestsFor = (tripId, d = db) => Object.values(d.requests).filter((r) => r.tripId === tripId)
 export const myRequest = (tripId, d = db) => Object.values(d.requests).find((r) => r.tripId === tripId && r.userId === d.meId)
 export const messagesFor = (tripId, d = db) =>
-  Object.values(d.messages).filter((m) => m.tripId === tripId).sort((a, b) => a.createdAt - b.createdAt)
+  Object.values(d.messages).filter((m) => m.tripId === tripId && !m.hidden).sort((a, b) => a.createdAt - b.createdAt)
 export const unreadCount = (tripId, d = db) => {
   const since = d.reads[d.meId + ':' + tripId] || 0
   return messagesFor(tripId, d).filter((m) => m.createdAt > since && m.userId !== d.meId && !m.system && !isBlockedPair(d.meId, m.userId, d)).length
@@ -303,6 +304,7 @@ export const unreadTotal = (d = db) => Object.values(d.trips)
 
 const shortLinks = (text) => text.replace(/https?:\/\/[^\s]+/g, (u) => { try { return new URL(u).hostname.replace('www.', '') } catch { return u } })
 export function msgPreview(m) {
+  if (m.unsent) return 'Message removed'
   if (m.kind === 'photo') return 'Sent a photo'
   if (m.kind === 'voice') return 'Voice note'
   if (m.kind === 'poll') return `Poll: ${m.poll.question}`
@@ -526,8 +528,22 @@ export function setTravel(tripId, info) {
   const trip = db.trips[tripId]
   if (!trip || !trip.members.includes(db.meId)) return
   const prev = trip.travel?.[db.meId]
-  setTrip(tripId, { travel: { ...(trip.travel || {}), [db.meId]: info } })
-  if (info.booked && !prev?.booked && canChat(trip)) addSystemMessage(tripId, `${me().name} booked a flight${info.arrive ? `, landing ${fmtArrive(info.arrive)}` : ''}`)
+  const travel = { ...(trip.travel || {}) }
+  if (info) travel[db.meId] = info; else delete travel[db.meId]
+  setTrip(tripId, { travel })
+  if (canChat(trip)) {
+    // A note from a change made in the last 2 minutes is replaced rather than stacked, and if this
+    // change puts things back how they were before it, no new note is needed at all.
+    const recent = Object.values(db.messages).find((m) => m.tripId === tripId && m.flightOf === db.meId && !m.hidden && now() - m.createdAt < 120e3)
+    let base = prev
+    if (recent) { db.messages = { ...db.messages, [recent.id]: { ...recent, hidden: true } }; base = recent.flightPrev || null }
+    const same = !!info?.booked === !!base?.booked && (!info?.booked || info.arrive === base?.arrive)
+    const text = same ? null
+      : info?.booked && !base?.booked ? `${me().name} booked a flight${info.arrive ? `, landing ${fmtArrive(info.arrive)}` : ''}`
+      : info?.booked ? `${me().name} changed their flight, now landing ${fmtArrive(info.arrive)}`
+      : `${me().name} hasn't booked a flight yet`
+    if (text) pushMessage(tripId, null, text, true, { flightOf: db.meId, flightPrev: base || null })
+  }
   commit()
 }
 
@@ -771,10 +787,10 @@ export function removeTripPhoto(tripId, photoId) {
 // ---------- chat ----------
 function canPost(trip) { return trip && canChat(trip) && trip.members.includes(db.meId) }
 
-export function sendMessage(tripId, text) {
+export function sendMessage(tripId, text, replyTo) {
   const trip = db.trips[tripId]
   if (!canPost(trip) || !text.trim()) return
-  pushMessage(tripId, db.meId, text.trim())
+  pushMessage(tripId, db.meId, text.trim(), false, replyTo ? { replyTo } : {})
   botsRespond(trip, text)
   commit()
 }
@@ -814,6 +830,28 @@ function castVote(m, userId, optionId) {
     return m.poll.multi ? o : { ...o, votes: o.votes.filter((v) => v !== userId) }
   })
   db.messages = { ...db.messages, [m.id]: { ...m, poll: { ...m.poll, options } } }
+}
+
+// Reactions: m.reactions = { '❤️': [userId, ...] }. One reaction per person; the same emoji again removes it.
+export const REACTIONS = ['❤️', '😂', '👍', '🔥', '😮', '✈️']
+export function reactTo(msgId, emoji) {
+  const m = db.messages[msgId]
+  if (!m || m.system || m.unsent || !canPost(db.trips[m.tripId])) return
+  const had = m.reactions?.[emoji]?.includes(db.meId)
+  const reactions = {}
+  for (const [e, ids] of Object.entries(m.reactions || {})) { const rest = ids.filter((id) => id !== db.meId); if (rest.length) reactions[e] = rest }
+  if (!had) reactions[emoji] = [...(reactions[emoji] || []), db.meId]
+  db.messages = { ...db.messages, [msgId]: { ...m, reactions } }
+  commit()
+}
+// Unsend your own message: it stays in place as "message removed" so replies still make sense.
+export function unsendMessage(msgId) {
+  const m = db.messages[msgId]
+  if (!m || m.userId !== db.meId || m.unsent) return
+  const trip = db.trips[m.tripId]
+  if (m.kind === 'photo' && trip?.photos?.some((p) => p.mediaId === m.mediaId)) setTrip(trip.id, { photos: trip.photos.filter((p) => p.mediaId !== m.mediaId) })
+  db.messages = { ...db.messages, [msgId]: { id: m.id, tripId: m.tripId, userId: m.userId, createdAt: m.createdAt, system: false, kind: 'text', text: '', unsent: true } }
+  commit()
 }
 
 export function markRead(tripId) {
