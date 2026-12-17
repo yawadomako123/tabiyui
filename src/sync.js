@@ -34,7 +34,7 @@ function withInterest(ideas, interest) {
 }
 
 export async function loadAll(meId) {
-  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews, ideas, interest, checkins] = await Promise.all([
+  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews, ideas, interest, checkins, likes] = await Promise.all([
     rows(supabase.from('profiles').select('*')),
     rows(supabase.from('verifications').select('*')),
     rows(supabase.from('trips').select('*')),
@@ -49,6 +49,7 @@ export async function loadAll(meId) {
     rows(supabase.from('ideas').select('*').order('created_at', { ascending: false }).limit(500)).catch(() => []),
     rows(supabase.from('idea_interest').select('*')).catch(() => []),
     rows(supabase.from('checkins').select('*').eq('user_id', meId).eq('status', 'active')).catch(() => []),
+    rows(supabase.from('likes').select('user_id,trip_id,photo_id')).catch(() => []),
   ])
   const isAdmin = admin.length > 0
   const reports = isAdmin ? await rows(supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(200)) : []
@@ -58,6 +59,8 @@ export async function loadAll(meId) {
   const follow = {}, block = {}
   for (const f of follows) (follow[f.follower] ||= []).push(f.followee)
   for (const b of blocks) (block[b.blocker] ||= []).push(b.blocked)
+  const like = {}
+  for (const l of likes) (like[l.trip_id + '|' + l.photo_id] ||= []).push(l.user_id)
   return {
     users,
     verifications: Object.fromEntries(vers.map((r) => [r.user_id, toVerification(r)])),
@@ -65,7 +68,7 @@ export async function loadAll(meId) {
     requests: Object.fromEntries(reqs.map((r) => [r.id, toRequest(r)])),
     messages: Object.fromEntries(msgs.map((r) => [r.id, toMessage(r)])),
     notifications: notifs.map(toNotification),
-    follows: follow, blocks: block,
+    follows: follow, blocks: block, likes: like,
     reviews: Object.fromEntries(reviews.map((r) => [r.id, toReview(r)])),
     ideas: withInterest(ideas, interest),
     checkins: Object.fromEntries(checkins.map((r) => [r.id, toCheckin(r)])),
@@ -174,6 +177,13 @@ export function syncOut(prev, next, meId) {
     for (const p of a) if (!b.has(p)) { const [follower, followee] = p.split('|'); if (follower === meId || followee === meId) run('unfollow', () => supabase.from('follows').delete().match({ follower, followee })) }
   }
 
+  if (prev.likes !== next.likes) {
+    const keys = (o) => new Set(Object.entries(o || {}).flatMap(([k, ids]) => ids.includes(meId) ? [k] : []))
+    const a = keys(prev.likes), b = keys(next.likes)
+    for (const k of b) if (!a.has(k)) { const [trip_id, photo_id] = k.split('|'); run('like', () => supabase.from('likes').insert({ user_id: meId, trip_id, photo_id })) }
+    for (const k of a) if (!b.has(k)) { const [trip_id, photo_id] = k.split('|'); run('unlike', () => supabase.from('likes').delete().match({ user_id: meId, trip_id, photo_id })) }
+  }
+
   if (prev.blocks !== next.blocks) {
     const a = pairs(prev.blocks), b = pairs(next.blocks)
     for (const p of b) if (!a.has(p)) { const [blocker, blocked] = p.split('|'); if (blocker === meId) run('block', () => supabase.from('blocks').insert({ blocker, blocked })) }
@@ -233,7 +243,7 @@ export function syncOut(prev, next, meId) {
 export const reviewRemote = (userId, approve, note) => run('review', () => supabase.rpc('review_verification', { p_user: userId, p_approve: approve, p_note: note }))
 
 // ---------- live updates ----------
-const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews', 'ideas', 'idea_interest']
+const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews', 'ideas', 'idea_interest', 'likes']
 export function subscribe(meId, onChange) {
   const ch = supabase.channel('tabiyui-' + meId)
   for (const table of TABLES) ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => onChange(table, p))

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Compass, Luggage, Plus, MessageCircle, User, Sun, Moon, Users as UsersIcon, Bell,
+  Compass, Layers, Luggage, Plus, MessageCircle, User, Sun, Moon, Users as UsersIcon, Bell,
   Send, Check, Users, X, Rocket, Trash2, Info, ShieldCheck, Link2,
 } from 'lucide-react'
 import { APP_NAME } from './config.js'
@@ -17,6 +17,7 @@ import ProfileForm from './screens/ProfileForm.jsx'
 import Verify from './screens/Verify.jsx'
 import Discover from './screens/Discover.jsx'
 import Travelers from './screens/Travelers.jsx'
+import Explore from './screens/Explore.jsx'
 import PostTrip from './screens/PostTrip.jsx'
 import { CheckinBanner } from './components/Safety.jsx'
 import Welcome, { welcomeSeen } from './components/Welcome.jsx'
@@ -100,6 +101,7 @@ function Shell({ authUser, theme, toggleTheme }) {
   const [visaOpen, setVisaOpen] = useState(false)
   const [fromIdea, setFromIdea] = useState(null)
   const [fromSample, setFromSample] = useState(null)
+  const [screenKey, setScreenKey] = useState(0) // bumped to reopen Explore or Swipe at a given view or search
   const [welcome, setWelcome] = useState(() => !welcomeSeen(db.meId))
   const meUser = db.users[db.meId]
   const pending = pendingCount(db)
@@ -125,7 +127,9 @@ function Shell({ authUser, theme, toggleTheme }) {
     openVisa: () => { setSheetTrip(null); setVisaOpen(true) },
     postFromIdea: (id) => { go('post'); setFromIdea(id) },
     postFromSample: (trip) => { setSheetTrip(null); go('post'); setFromSample(trip) },
-    openIdeas: () => { sessionStorage.setItem('tabiyui-discover-view', 'ideas'); setSheetTrip(null); go('discover') },
+    openExplore: (view = 'moments') => { sessionStorage.setItem('tabiyui-explore-view', view); setSheetTrip(null); setAlbum(null); setScreenKey((k) => k + 1); go('explore') },
+    openIdeas: () => { sessionStorage.setItem('tabiyui-explore-view', 'ideas'); setSheetTrip(null); setScreenKey((k) => k + 1); go('explore') },
+    openSwipe: (q = '') => { if (q) sessionStorage.setItem('tabiyui-swipe-q', q); setSheetTrip(null); setAlbum(null); setScreenKey((k) => k + 1); go('discover') },
   }), [db.meId])
 
   // Each screen starts at the top.
@@ -157,8 +161,8 @@ function Shell({ authUser, theme, toggleTheme }) {
   }, [])
 
   const items = [
-    { id: 'discover', label: 'Discover', icon: Compass },
-    { id: 'travelers', label: 'Travelers', icon: UsersIcon },
+    { id: 'discover', label: 'Swipe', icon: Layers },
+    { id: 'explore', label: 'Explore', icon: Compass },
     { id: 'post', label: 'Post a trip', short: 'Post', icon: Plus, primary: true },
     { id: 'trips', label: 'My trips', short: 'Trips', icon: Luggage, badge: pending },
     { id: 'chats', label: 'Chats', icon: MessageCircle, badge: unread },
@@ -200,9 +204,10 @@ function Shell({ authUser, theme, toggleTheme }) {
           </div>
         </header>
 
-        <main className={cn('main', tab === 'chats' && 'main-flush')}>
+        <main className={cn('main', tab === 'chats' && 'main-flush', tab === 'explore' && 'main-explore')}>
           <CheckinBanner />
-          {tab === 'discover' && <Discover goPost={() => go('post')} goProfile={() => go('profile')} />}
+          {tab === 'discover' && <Discover key={screenKey} goPost={() => go('post')} goProfile={() => go('profile')} />}
+          {tab === 'explore' && <Explore key={screenKey} />}
           {tab === 'travelers' && <Travelers />}
           {tab === 'post' && <PostTrip key={fromIdea || fromSample?.id || 'new'} ideaId={fromIdea} preset={fromSample} onPosted={() => go('trips')} />}
           {tab === 'trips' && <MyTrips key={review || 'trips'} initialReview={review} openChat={nav.openChat} goDiscover={() => go('discover')} goPost={() => go('post')} />}

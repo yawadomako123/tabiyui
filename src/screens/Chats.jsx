@@ -9,11 +9,11 @@ import { Checklist, Expenses } from '../components/CrewTools.jsx'
 import { RateCrewDialog } from '../components/Reviews.jsx'
 import { VoiceRecorder, VoicePlayer, PollCard, PollDialog, PhotoBubble } from '../components/ChatMedia.jsx'
 import { PhotoGrid, AddPhotosButton } from '../components/Album.jsx'
-import { Lightbox, ReportDialog, UserLink, Verified } from '../components/kit.jsx'
+import { Lightbox, ReportDialog, UserLink, Verified, MediaView } from '../components/kit.jsx'
 import { Members, Cover, fmtDates } from '../components/bits.jsx'
 import { Avatar, Button, Empty, Flag, cn } from '../components/ui.jsx'
 import { saveMedia } from '../media.js'
-import { readImage } from '../lib.js'
+import { readImage, readVideo } from '../lib.js'
 import { useNav } from '../nav.js'
 import {
   useDb, messagesFor, canChat, spotsLeft, sendMessage, sendMedia, markRead, unreadCount, msgPreview,
@@ -150,9 +150,15 @@ function ChatRoom({ tripId, initialTab, back }) {
     const file = e.target.files?.[0]
     setMenu(false)
     if (!file) return
-    sendMedia(tripId, 'photo', { mediaId: await saveMedia(await readImage(file, 1400, 1400)), text: text.trim() })
-    setText('')
     e.target.value = ''
+    try {
+      if (file.type.startsWith('video/')) {
+        toast('Sending your video…', 'send')
+        const v = await readVideo(file)
+        sendMedia(tripId, 'video', { mediaId: await saveMedia(v.blob), poster: await saveMedia(v.poster), duration: v.duration, text: text.trim() })
+      } else sendMedia(tripId, 'photo', { mediaId: await saveMedia(await readImage(file, 1400, 1400)), text: text.trim() })
+      setText('')
+    } catch (err) { console.error(err); toast(err.message || "Couldn't send that file", 'x') }
   }
   const call = (kind) => {
     if (!open) return toast('Calls open once someone joins the trip', 'info')
@@ -278,7 +284,7 @@ function ChatRoom({ tripId, initialTab, back }) {
                 <Button type="button" size="icon" variant="ghost" onClick={() => setMenu(!menu)} aria-label="Add photo or poll" aria-expanded={menu}><Plus size={20} /></Button>
                 {menu && (
                   <div className="menu menu-up" role="menu">
-                    <label className="menu-item" role="menuitem"><ImagePlus size={15} />Photo<input type="file" accept="image/*" hidden onChange={sendPhoto} /></label>
+                    <label className="menu-item" role="menuitem"><ImagePlus size={15} />Photo or video<input type="file" accept="image/*,video/*" hidden onChange={sendPhoto} /></label>
                     <button type="button" className="menu-item" role="menuitem" onClick={() => { setMenu(false); setPoll(true) }}><BarChart3 size={15} />Poll</button>
                   </div>
                 )}
@@ -344,6 +350,7 @@ function Reactions({ m, db }) {
 
 function Bubble({ m, db, trip, onPhoto }) {
   if (m.kind === 'photo') return <div className="bubble bubble-media"><PhotoBubble m={m} onOpen={onPhoto} />{m.text && <span className="caption"><Linkified text={m.text} /></span>}</div>
+  if (m.kind === 'video') return <div className="bubble bubble-media"><MediaView item={{ type: 'video', mediaId: m.mediaId, poster: m.poster }} className="chat-video" controls />{m.text && <span className="caption"><Linkified text={m.text} /></span>}</div>
   if (m.kind === 'voice') return <div className="bubble"><VoicePlayer mediaId={m.mediaId} duration={m.duration} /></div>
   if (m.kind === 'poll') return <div className="bubble bubble-poll"><PollCard m={m} db={db} /></div>
   if (m.kind === 'call') {

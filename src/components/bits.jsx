@@ -1,5 +1,7 @@
-import { CalendarDays, Wallet, Users, MapPin, Sparkles, Navigation, Plane, Bookmark, ShieldCheck, Venus, Lightbulb } from 'lucide-react'
-import { Verified, UserLink } from './kit.jsx'
+import { useState } from 'react'
+import { CalendarDays, Wallet, Users, MapPin, Sparkles, Navigation, Plane, Bookmark, ShieldCheck, Venus, Lightbulb, Play } from 'lucide-react'
+import { Stories, momentsFor } from './Stories.jsx'
+import { Verified, UserLink, MediaImg } from './kit.jsx'
 import { useNav } from '../nav.js'
 import { countryName, BUDGETS, vibe } from '../config.js'
 import { spotsLeft, vibeMatch, isSaved, toggleSave, toast, isPast, countdown } from '../store.js'
@@ -117,6 +119,8 @@ function PassVibes({ ids = [] }) {
 // every detail in its own labelled box. It always fits the card: nothing scrolls or hides underneath.
 export function PassCard({ trip, db, mode }) {
   const { openUser } = useNav()
+  const [stories, setStories] = useState(false)
+  const moments = momentsFor(trip, db)
   const meUser = db.users[db.meId]
   const owner = trip.sample ? null : db.users[trip.ownerId]
   const match = vibeMatch(meUser, trip, db)
@@ -142,6 +146,12 @@ export function PassCard({ trip, db, mode }) {
             </button>
           )}
         </div>
+        {moments.length > 0 && (
+          <button className="pass-moments" onClick={(e) => { e.stopPropagation(); setStories(true) }} aria-label={`See ${moments.length} moments from travelers`}>
+            <span className="pass-moments-ring"><MediaImg src={moments[0].p.type === 'video' ? moments[0].p.posterSrc : moments[0].p.src} mediaId={moments[0].p.type === 'video' ? moments[0].p.poster : moments[0].p.mediaId} alt="" /></span>
+            <span><Play size={11} fill="currentColor" />{moments.length} moment{moments.length > 1 ? 's' : ''}</span>
+          </button>
+        )}
         <div className="pass-title">
           <div className="pass-route" aria-hidden="true"><span>{from}</span><i /><Plane size={14} /><i /><span>{code3(trip.destination)}</span></div>
           <h2>{trip.destination}</h2>
@@ -178,6 +188,7 @@ export function PassCard({ trip, db, mode }) {
           )}
         </div>
       </div>
+      {stories && <Stories items={moments} db={db} title={`Moments from ${trip.destination}`} onClose={() => setStories(false)} />}
     </article>
   )
 }

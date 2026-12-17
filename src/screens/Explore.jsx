@@ -1,0 +1,277 @@
+// Explore: the social side of Tabiyui. Moments is a full-screen feed of photos and videos from real
+// crews (like, double-tap, see who went together, then find a trip there), mixed with trips that are
+// still looking for people and labelled destination spotlights. Map, Ideas and People live here too.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Heart, Share2, Users, Volume2, VolumeX, MapPin, Map as MapIcon, Lightbulb, Clapperboard, Sparkles, Plane, CalendarDays, Images, Layers } from 'lucide-react'
+import Discover from './Discover.jsx'
+import Travelers from './Travelers.jsx'
+import { MediaView, FollowButton, Verified } from '../components/kit.jsx'
+import { Avatar, Button, Flag, cn } from '../components/ui.jsx'
+import { Cover, fmtDates } from '../components/bits.jsx'
+import { useNav, shareLink } from '../nav.js'
+import { countryName } from '../config.js'
+import { sampleTrips } from '../samples.js'
+import { useDb, isBlockedPair, isPast, isFull, spotsLeft, vibeMatch, likesOf, likedByMe, toggleLike, toast } from '../store.js'
+
+const VIEWS = [
+  { id: 'moments', label: 'Moments', icon: Clapperboard },
+  { id: 'map', label: 'Map', icon: MapIcon },
+  { id: 'ideas', label: 'Ideas', icon: Lightbulb },
+  { id: 'people', label: 'People', icon: Users },
+]
+
+export default function Explore() {
+  const [view, setViewState] = useState(() => sessionStorage.getItem('tabiyui-explore-view') || 'moments')
+  const setView = (v) => { setViewState(v); sessionStorage.setItem('tabiyui-explore-view', v) }
+  return (
+    <div className={cn('explore', 'explore-' + view)}>
+      <div className="explore-tabs" role="tablist" aria-label="Explore">
+        {VIEWS.map((v) => (
+          <button key={v.id} role="tab" aria-selected={view === v.id} className={cn(view === v.id && 'on')} onClick={() => setView(v.id)}>
+            <v.icon size={15} />{v.label}
+          </button>
+        ))}
+      </div>
+      {view === 'moments' && <Moments />}
+      {view === 'map' && <Discover only="map" />}
+      {view === 'ideas' && <Discover only="ideas" />}
+      {view === 'people' && <Travelers embedded />}
+    </div>
+  )
+}
+
+// ---------- the feed ----------
+function buildFeed(db) {
+  const me = db.users[db.meId]
+  const ok = (t) => !isBlockedPair(db.meId, t.ownerId, db) && t.members.every((m) => !isBlockedPair(db.meId, m, db))
+  const trips = Object.values(db.trips).filter(ok)
+  const latest = (t) => Math.max(...t.photos.map((p) => p.createdAt || 0))
+  // Albums go public once the trip is over (the crew's chat photos land in the album too).
+  const albums = trips.filter((t) => t.photos?.length && isPast(t)).sort((a, b) => latest(b) - latest(a))
+    .map((t) => ({ kind: 'album', id: 'a_' + t.id, trip: t }))
+  const open = trips.filter((t) => !isPast(t) && !isFull(t) && !t.members.includes(db.meId) && (!t.womenOnly || me?.gender === 'woman'))
+    .sort((a, b) => vibeMatch(me, b, db) - vibeMatch(me, a, db)).slice(0, 12)
+    .map((t) => ({ kind: 'open', id: 'o_' + t.id, trip: t }))
+  const seen = new Set(Object.values(db.trips).map((t) => t.destination.toLowerCase()))
+  const spots = [...new Map(sampleTrips().map((t) => [t.destination, t])).values()]
+    .filter((t) => !seen.has(t.destination.toLowerCase()))
+    .sort((a, b) => vibeMatch(me, b, db) - vibeMatch(me, a, db)).slice(0, 14)
+    .map((t) => ({ kind: 'spot', id: 's_' + t.id, trip: t }))
+  // Two crew moments, then a trip looking for people, then a spotlight, and so on.
+  const out = []
+  let a = 0, o = 0, s = 0
+  while (a < albums.length || o < open.length || s < spots.length) {
+    for (let k = 0; k < 2 && a < albums.length; k++) out.push(albums[a++])
+    if (o < open.length) out.push(open[o++])
+    if (s < spots.length) out.push(spots[s++])
+  }
+  return out
+}
+
+function Moments() {
+  const db = useDb()
+  const feed = useMemo(() => buildFeed(db), [db.trips, db.meId, db.blocks])
+  const [muted, setMuted] = useState(true)
+  return (
+    <div className="reels" role="feed" aria-label="Travel moments">
+      {feed.map((item) => (
+        <section key={item.id} className="reel">
+          {item.kind === 'album' && <AlbumReel trip={item.trip} db={db} muted={muted} setMuted={setMuted} />}
+          {item.kind === 'open' && <OpenTripReel trip={item.trip} db={db} />}
+          {item.kind === 'spot' && <SpotReel trip={item.trip} db={db} />}
+        </section>
+      ))}
+      <section className="reel reel-end">
+        <div className="reel-end-inner">
+          <Sparkles size={26} />
+          <h2>You're all caught up</h2>
+          <p>New moments land here as crews travel. Got your own? Add them to your trip's album.</p>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// Plays a video only while it's on screen.
+function useInView(ref, threshold = 0.6) {
+  const [inView, setInView] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting && e.intersectionRatio >= threshold), { threshold: [0, threshold, 1] })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return inView
+}
+
+function ReelVideo({ item, active, muted }) {
+  const v = useRef(null)
+  useEffect(() => {
+    const el = v.current
+    if (!el) return
+    el.muted = muted
+    if (active) el.play?.().catch(() => {}); else el.pause?.()
+  }, [active, muted, v.current])
+  return <MediaView item={item} className="reel-media" videoRef={v} muted={muted} />
+}
+
+function AlbumReel({ trip, db, muted, setMuted }) {
+  const nav = useNav()
+  const ref = useRef(null)
+  const track = useRef(null)
+  const inView = useInView(ref)
+  const photos = useMemo(() => [...trip.photos].sort((a, b) => (b.type === 'video') - (a.type === 'video') || a.createdAt - b.createdAt), [trip.photos])
+  const [i, setI] = useState(0)
+  const [burst, setBurst] = useState(0)
+  const lastTap = useRef(0)
+  const p = photos[Math.min(i, photos.length - 1)]
+  const host = db.users[trip.ownerId]
+  const crew = trip.members.map((id) => db.users[id]).filter(Boolean)
+  const likes = likesOf(trip.id, p.id, db).length
+  const liked = likedByMe(trip.id, p.id, db)
+  const by = db.users[p.userId]
+  const past = isPast(trip)
+  const joinable = !past && !isFull(trip) && !trip.members.includes(db.meId)
+  const sameCountry = Object.values(db.trips).filter((t) => t.id !== trip.id && t.country === trip.country && !isPast(t) && !isFull(t) && !t.members.includes(db.meId)).length
+
+  function onScroll() {
+    const el = track.current
+    if (el) setI(Math.round(el.scrollLeft / el.clientWidth))
+  }
+  function onTap(e) {
+    if (e.target.closest('button, a')) return
+    const t = Date.now()
+    if (t - lastTap.current < 300) {
+      if (!liked) toggleLike(trip.id, p.id)
+      setBurst((n) => n + 1)
+      lastTap.current = 0
+    } else {
+      lastTap.current = t
+      if (p.type === 'video') setTimeout(() => { if (lastTap.current === t) setMuted(!muted) }, 310)
+    }
+  }
+  async function share() {
+    const r = await shareLink({ title: `${trip.destination} on Tabiyui`, text: `Look at this ${trip.destination} trip on Tabiyui`, url: `${location.origin}/?trip=${encodeURIComponent(trip.id)}` })
+    if (r === 'copied') toast('Link copied', 'check')
+  }
+
+  return (
+    <div className="reel-inner" ref={ref} onClick={onTap}>
+      <div className="reel-track" ref={track} onScroll={onScroll}>
+        {photos.map((ph, k) => (
+          <div key={ph.id} className="reel-slide">
+            {ph.type === 'video' ? <ReelVideo item={ph} active={inView && k === i} muted={muted} /> : <MediaView item={ph} className="reel-media" />}
+          </div>
+        ))}
+      </div>
+      <div className="reel-shade" />
+      {burst > 0 && <Heart key={burst} className="reel-burst" size={96} fill="currentColor" />}
+      {photos.length > 1 && <div className="reel-dots">{photos.slice(0, 12).map((ph, k) => <span key={ph.id} className={cn(k === i && 'on')} />)}</div>}
+      <div className="reel-top">
+        <span className="reel-tag">{past ? <><Images size={12} />Trip memories</> : <><Plane size={12} />Crew getting ready</>}</span>
+        {p.type === 'video' && <button className="reel-mute" onClick={() => setMuted(!muted)} aria-label={muted ? 'Sound on' : 'Sound off'}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>}
+      </div>
+
+      <div className="reel-rail">
+        <button className={cn('rail-btn', liked && 'on')} onClick={() => { const on = toggleLike(trip.id, p.id); if (on) setBurst((n) => n + 1) }} aria-label={liked ? 'Unlike' : 'Like'} aria-pressed={liked}>
+          <Heart size={26} fill={liked ? 'currentColor' : 'none'} /><span>{likes || ''}</span>
+        </button>
+        <button className="rail-btn" onClick={() => nav.openAlbum(trip.id)} aria-label="Open the album"><Images size={24} /><span>{photos.length}</span></button>
+        <button className="rail-btn" onClick={share} aria-label="Share"><Share2 size={24} /><span>Share</span></button>
+      </div>
+
+      <div className="reel-info">
+        <div className="reel-host">
+          <button className="avatar-btn" onClick={() => nav.openUser(host.id)} aria-label={`${host?.name}'s profile`}><Avatar user={host} size={36} ring /></button>
+          <button className="reel-name" onClick={() => nav.openUser(host.id)}>{host?.name}<Verified user={host} size={14} /></button>
+          {host?.id !== db.meId && <FollowButton userId={host.id} />}
+        </div>
+        <h2 className="reel-title"><Flag code={trip.country} size={20} />{trip.destination}</h2>
+        <p className="reel-meta"><CalendarDays size={13} />{new Date(trip.start + 'T00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} · <Users size={13} />{crew.length} travelled together</p>
+        {(p.caption || trip.description) && <p className="reel-caption">{p.caption ? <><b>{by?.name || 'Crew'}</b> {p.caption}</> : trip.description}</p>}
+        <div className="reel-crew">
+          <div className="members">{crew.slice(0, 6).map((u) => <Avatar key={u.id} user={u} size={24} ring />)}</div>
+          <span>with {crew.filter((u) => u.id !== host?.id).slice(0, 2).map((u) => u.name).join(', ')}{crew.length > 3 ? ` +${crew.length - 3}` : ''}</span>
+        </div>
+        <div className="reel-cta">
+          {joinable ? <Button size="sm" onClick={() => nav.openTrip(trip.id)}><Plane size={15} />Ask to join this crew</Button>
+            : sameCountry > 0 ? <Button size="sm" onClick={() => nav.openSwipe(countryName(trip.country))}><Layers size={15} />{sameCountry} trip{sameCountry > 1 ? 's' : ''} to {countryName(trip.country)} open</Button>
+            : <Button size="sm" onClick={() => nav.postFromSample(presetFrom(trip))}><Sparkles size={15} />Plan a trip like this</Button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const presetFrom = (t) => ({ id: 'like_' + t.id, destination: t.destination, destLat: t.destLat, destLon: t.destLon, country: t.country, vibes: t.vibes, budget: t.budget, groupSize: Math.max(3, t.groupSize || 4), description: '', cover: t.cover })
+
+function OpenTripReel({ trip, db }) {
+  const nav = useNav()
+  const me = db.users[db.meId]
+  const host = db.users[trip.ownerId]
+  const crew = trip.members.map((id) => db.users[id]).filter(Boolean)
+  const left = spotsLeft(trip)
+  return (
+    <div className="reel-inner reel-open" onClick={(e) => { if (!e.target.closest('button')) nav.openTrip(trip.id) }}>
+      <Cover trip={trip} className="reel-cover" />
+      <div className="reel-shade" />
+      <div className="reel-top"><span className="reel-tag reel-tag-hot"><Sparkles size={12} />Looking for {left} more</span></div>
+      <div className="reel-info">
+        <p className="reel-kicker">{vibeMatch(me, trip, db)}% vibe match · {fmtDates(trip.start, trip.end)}</p>
+        <h2 className="reel-title big"><Flag code={trip.country} size={24} />{trip.destination}</h2>
+        {trip.description && <p className="reel-caption">{trip.description}</p>}
+        <div className="reel-crew">
+          <div className="members">{crew.map((u) => <Avatar key={u.id} user={u} size={28} ring />)}{Array.from({ length: Math.min(left, 4) }).map((_, k) => <span key={k} className="avatar avatar-empty" style={{ width: 28, height: 28 }} />)}</div>
+          <span>Hosted by {host?.name}</span>
+        </div>
+        <div className="reel-cta">
+          <Button size="sm" onClick={() => nav.openTrip(trip.id)}><Plane size={15} />See the trip</Button>
+          <Button size="sm" variant="outline" className="btn-glass" onClick={() => nav.openSwipe('')}><Layers size={15} />Swipe more trips</Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Destination spotlight: a labelled photo from Wikipedia while there are few crew moments.
+const wikiCache = new Map()
+function useWikiImage(title) {
+  const [img, setImg] = useState(() => wikiCache.get(title))
+  useEffect(() => {
+    if (!title) return
+    if (wikiCache.has(title)) return setImg(wikiCache.get(title))
+    let alive = true
+    fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((j) => { const u = j?.originalimage?.source || j?.thumbnail?.source || null; wikiCache.set(title, u); if (alive) setImg(u) })
+      .catch(() => { wikiCache.set(title, null); if (alive) setImg(null) })
+    return () => { alive = false }
+  }, [title])
+  return img
+}
+
+function SpotReel({ trip, db }) {
+  const nav = useNav()
+  const ref = useRef(null)
+  const near = useInView(ref, 0.01)
+  const img = useWikiImage(near || wikiCache.has(trip.destination) ? trip.destination : '')
+  const open = Object.values(db.trips).filter((t) => t.country === trip.country && !isPast(t) && !isFull(t) && !t.members.includes(db.meId)).length
+  return (
+    <div className="reel-inner reel-spot" ref={ref}>
+      {img ? <img className="reel-media" src={img} alt={trip.destination} loading="lazy" /> : <Cover trip={trip} className="reel-cover" />}
+      <div className="reel-shade" />
+      <div className="reel-top"><span className="reel-tag"><MapPin size={12} />Destination spotlight</span></div>
+      <div className="reel-info">
+        <p className="reel-kicker">{vibeMatch(db.users[db.meId], trip, db)}% match with your vibes</p>
+        <h2 className="reel-title big"><Flag code={trip.country} size={24} />{trip.destination}</h2>
+        <p className="reel-caption">{trip.description}</p>
+        <div className="reel-cta">
+          <Button size="sm" onClick={() => nav.postFromSample(trip)}><Sparkles size={15} />Start a trip here</Button>
+          {open > 0 && <Button size="sm" variant="outline" className="btn-glass" onClick={() => nav.openSwipe(countryName(trip.country))}><Layers size={15} />{open} trip{open > 1 ? 's' : ''} to {countryName(trip.country)}</Button>}
+        </div>
+        {img && <p className="reel-credit">Photo: Wikipedia</p>}
+      </div>
+    </div>
+  )
+}

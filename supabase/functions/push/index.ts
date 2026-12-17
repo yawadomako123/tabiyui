@@ -19,6 +19,7 @@ type Push = { title: string; body: string; url: string; tag: string; urgent?: bo
 
 const preview = (m: Record<string, any>) => {
   if (m.kind === 'photo') return 'Sent a photo'
+  if (m.kind === 'video') return 'Sent a video'
   if (m.kind === 'voice') return 'Voice note'
   if (m.kind === 'poll') return `Poll: ${m.poll?.question ?? ''}`
   const t = String(m.text ?? '')

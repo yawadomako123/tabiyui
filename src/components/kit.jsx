@@ -64,6 +64,15 @@ export function FollowButton({ userId, size = 'sm' }) {
   )
 }
 
+// A photo or a video from an album. Videos loop silently unless controls are on.
+export function MediaView({ item, className, controls = false, autoPlay = false, muted = true, videoRef }) {
+  const url = useMedia(item.mediaId, item.src)
+  const poster = useMedia(item.poster, item.posterSrc)
+  if (item.type !== 'video') return <MediaImg src={item.src} mediaId={item.mediaId} alt={item.caption || ''} className={className} />
+  if (!url) return <span className={cn('media-loading', className)} />
+  return <video ref={videoRef} src={url} poster={poster || undefined} className={className} controls={controls} autoPlay={autoPlay} muted={muted} loop playsInline preload="metadata" />
+}
+
 export function MediaImg({ src, mediaId, alt = '', className, ...props }) {
   const url = useMedia(mediaId, src)
   if (!url) return <span className={cn('media-loading', className)} />
@@ -99,7 +108,7 @@ export function Lightbox({ photos, index, onClose, users, autoplay = false, titl
       {autoplay && title && <div className="lb-title">{title}</div>}
       {i > 0 && <button className="lb-nav lb-prev" onClick={(e) => { e.stopPropagation(); setI(i - 1) }} aria-label="Previous"><ChevronLeft size={26} /></button>}
       <figure onClick={(e) => e.stopPropagation()}>
-        <MediaImg key={playing ? p.id : undefined} src={p.src} mediaId={p.mediaId} alt={p.caption || ''} />
+        {p.type === 'video' ? <MediaView key={p.id} item={p} controls autoPlay muted={false} /> : <MediaImg key={playing ? p.id : undefined} src={p.src} mediaId={p.mediaId} alt={p.caption || ''} />}
         <figcaption>
           {u && <Avatar user={u} size={24} />}
           <span>{u && <strong>{u.name} </strong>}{p.caption}</span>

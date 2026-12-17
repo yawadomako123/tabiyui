@@ -56,7 +56,7 @@ function commit() {
 
 const emptyDb = () => ({
   version: 3, meId: null, users: {}, trips: {}, requests: {}, swipes: {}, messages: {}, reads: {}, events: [],
-  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas: {}, checkins: {},
+  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas: {}, checkins: {}, likes: {},
 })
 
 let lastLimitToast = 0
@@ -151,6 +151,12 @@ function applyRemote(table, { eventType, new: row, old }) {
     for (const d of [db, shadow]) {
       const list = (d[table][r[a]] || []).filter((x) => x !== r[b])
       d[table] = { ...d[table], [r[a]]: gone ? list : [...list, r[b]] }
+    }
+  } else if (table === 'likes') {
+    const r = gone ? old : row, k = r.trip_id + '|' + r.photo_id
+    for (const d of [db, shadow]) {
+      const list = ((d.likes || {})[k] || []).filter((x) => x !== r.user_id)
+      d.likes = { ...d.likes, [k]: gone ? list : [...list, r.user_id] }
     }
   } else if (table === 'reviews') {
     if (gone) del('reviews', old.id)
@@ -306,6 +312,7 @@ const shortLinks = (text) => text.replace(/https?:\/\/[^\s]+/g, (u) => { try { r
 export function msgPreview(m) {
   if (m.unsent) return 'Message removed'
   if (m.kind === 'photo') return 'Sent a photo'
+  if (m.kind === 'video') return 'Sent a video'
   if (m.kind === 'voice') return 'Voice note'
   if (m.kind === 'poll') return `Poll: ${m.poll.question}`
   if (m.kind === 'call') return `Started a ${m.callKind} call`
@@ -432,6 +439,22 @@ export function report({ targetType, targetId, reason, note }) {
   commit()
 }
 export function setEmergencyContact(contact) { saveProfile({ emergency: contact }) }
+
+// ---------- moments: likes on trip photos and videos ----------
+export const likesOf = (tripId, photoId, d = db) => d.likes?.[tripId + '|' + photoId] || []
+export const likedByMe = (tripId, photoId, d = db) => likesOf(tripId, photoId, d).includes(d.meId)
+export function toggleLike(tripId, photoId) {
+  const trip = db.trips[tripId], photo = trip?.photos?.find((p) => p.id === photoId)
+  if (!photo) return false
+  const k = tripId + '|' + photoId, list = likesOf(tripId, photoId)
+  const on = !list.includes(db.meId)
+  db.likes = { ...db.likes, [k]: on ? [...list, db.meId] : list.filter((x) => x !== db.meId) }
+  if (on && photo.userId && photo.userId !== db.meId && !isBlockedPair(db.meId, photo.userId)) {
+    notify(photo.userId, { type: 'like', fromId: db.meId, tripId, text: `${me().name} liked your ${photo.type === 'video' ? 'video' : 'photo'} from ${trip.destination}` })
+  }
+  commit()
+  return on
+}
 
 // ---------- follows & saves ----------
 export function follow(userId) {
@@ -775,7 +798,7 @@ export function addTripPhotos(tripId, items) {
   if (!trip?.members.includes(db.meId) || !items.length) return
   const photos = items.map((p) => ({ id: 'ph_' + uid(), userId: db.meId, caption: '', createdAt: now(), ...p }))
   setTrip(tripId, { photos: [...(trip.photos || []), ...photos] })
-  if (canChat(trip) && !isPast(trip)) addSystemMessage(tripId, `${me().name} added ${photos.length} photo${photos.length > 1 ? 's' : ''} to the trip album`)
+  if (canChat(trip) && !isPast(trip)) addSystemMessage(tripId, `${me().name} added ${photos.length} ${photos.every((p) => p.type === 'video') ? 'video' : 'photo'}${photos.length > 1 ? 's' : ''} to the trip album`)
   commit()
 }
 export function removeTripPhoto(tripId, photoId) {
@@ -801,8 +824,8 @@ export function sendMedia(tripId, kind, payload) {
   if (!canPost(trip)) return
   pushMessage(tripId, db.meId, payload.text || '', false, { kind, ...payload })
   // Photos sent in the chat also go into the trip album.
-  if (kind === 'photo') setTrip(tripId, { photos: [...(trip.photos || []), { id: 'ph_' + uid(), userId: db.meId, mediaId: payload.mediaId, caption: payload.text || '', createdAt: now() }] })
-  botsRespond(trip, kind === 'photo' ? '__photo' : '__voice')
+  if (kind === 'photo' || kind === 'video') setTrip(tripId, { photos: [...(trip.photos || []), { id: 'ph_' + uid(), userId: db.meId, mediaId: payload.mediaId, caption: payload.text || '', createdAt: now(), ...(kind === 'video' && { type: 'video', poster: payload.poster, duration: payload.duration }) }] })
+  botsRespond(trip, kind === 'voice' ? '__voice' : '__photo')
   commit()
 }
 

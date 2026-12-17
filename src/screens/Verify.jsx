@@ -9,6 +9,7 @@ import { readImage } from '../lib.js'
 import { signOut } from '../auth.js'
 import { useDb, submitVerification, verificationOf, toast } from '../store.js'
 import { Button, Field, GoogleIcon, cn } from '../components/ui.jsx'
+import AlertsPrompt from '../components/AlertsPrompt.jsx'
 
 export default function Verify() {
   const db = useDb()
@@ -157,6 +158,7 @@ function Pending() {
           <li><Check size={14} />Selfie received</li>
           <li><Check size={14} />ID received</li>
         </ul>
+        <AlertsPrompt showOn text="Turn on alerts so we can tell you the moment you're verified, even if Tabiyui is closed." />
       </div>
     </Shell>
   )

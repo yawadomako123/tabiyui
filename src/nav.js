@@ -2,7 +2,7 @@
 import { createContext, useContext } from 'react'
 
 export const NavContext = createContext({
-  go: () => {}, openChat: () => {}, openTrip: () => {}, openUser: () => {}, openAlbum: () => {}, openVisa: () => {}, postFromIdea: () => {}, postFromSample: () => {}, openIdeas: () => {},
+  go: () => {}, openChat: () => {}, openTrip: () => {}, openUser: () => {}, openAlbum: () => {}, openVisa: () => {}, postFromIdea: () => {}, postFromSample: () => {}, openIdeas: () => {}, openExplore: () => {}, openSwipe: () => {},
 })
 export const useNav = () => useContext(NavContext)
 

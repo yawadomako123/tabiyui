@@ -14,3 +14,31 @@ export function readImage(file, maxW = 800, maxH = 800) {
     img.src = URL.createObjectURL(file)
   })
 }
+
+// A video picked from the phone: checks it's short enough and grabs a cover frame to show in grids.
+// Resolves { blob, poster (jpeg data URL), duration } or rejects with a message for the person.
+export const MAX_VIDEO_SECONDS = 60
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024
+export function readVideo(file) {
+  return new Promise((resolve, reject) => {
+    if (file.size > MAX_VIDEO_BYTES) return reject(new Error('That video is over 50 MB. Trim it or pick a shorter clip.'))
+    const v = document.createElement('video')
+    v.preload = 'metadata'; v.muted = true; v.playsInline = true
+    const url = URL.createObjectURL(file)
+    const done = (fn) => { URL.revokeObjectURL(url); fn() }
+    v.onloadedmetadata = () => {
+      if (v.duration > MAX_VIDEO_SECONDS + 0.5) return done(() => reject(new Error(`Videos can be up to ${MAX_VIDEO_SECONDS} seconds. Trim it on your phone first.`)))
+      v.currentTime = Math.min(1, v.duration / 3)
+    }
+    v.onseeked = () => {
+      const r = Math.min(1, 900 / v.videoWidth, 900 / v.videoHeight)
+      const c = document.createElement('canvas')
+      c.width = Math.round(v.videoWidth * r) || 600; c.height = Math.round(v.videoHeight * r) || 800
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
+      const poster = c.toDataURL('image/jpeg', 0.8)
+      done(() => resolve({ blob: file, poster, duration: Math.round(v.duration) }))
+    }
+    v.onerror = () => done(() => reject(new Error("We couldn't read that video. Try an MP4 from your camera.")))
+    v.src = url
+  })
+}

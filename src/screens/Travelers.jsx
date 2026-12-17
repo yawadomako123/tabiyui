@@ -9,7 +9,7 @@ import { useNav } from '../nav.js'
 import { tierFor } from '../geo.js'
 import { useDb, albums, followingOf, isBlockedPair, vibeMatch } from '../store.js'
 
-export default function Travelers() {
+export default function Travelers({ embedded }) {
   const db = useDb()
   const nav = useNav()
   const [tab, setTab] = useState('everyone')
@@ -27,10 +27,10 @@ export default function Travelers() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      {!embedded && <header className="page-head">
         <h1>Travelers</h1>
         <p className="muted">See where people have been and follow the ones you'd love to travel with. You'll hear when they host a trip.</p>
-      </header>
+      </header>}
 
       {suggested.length > 0 && (
         <section className="stack-sm">

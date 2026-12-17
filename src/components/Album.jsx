@@ -5,8 +5,10 @@ import { Modal, MediaImg, Lightbox, UserLink } from './kit.jsx'
 import { Avatar, Button, Empty, Flag } from './ui.jsx'
 import { Members, fmtDates } from './bits.jsx'
 import { saveMedia } from '../media.js'
-import { readImage } from '../lib.js'
+import { readImage, readVideo } from '../lib.js'
 import { useDb, addTripPhotos, toast } from '../store.js'
+
+export const fmtDur = (d) => `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`
 
 export function PhotoGrid({ trip, db, limit, onOpen }) {
   const photos = [...(trip.photos || [])].sort((a, b) => a.createdAt - b.createdAt)
@@ -16,7 +18,8 @@ export function PhotoGrid({ trip, db, limit, onOpen }) {
     <div className={'photo-grid' + (limit ? ' photo-grid-' + Math.min(limit, shown.length) : '')}>
       {shown.map((p, i) => (
         <button key={p.id} className="photo-cell" onClick={(e) => { e.stopPropagation(); onOpen(i) }} aria-label={p.caption || 'Open photo'}>
-          <MediaImg src={p.src} mediaId={p.mediaId} alt={p.caption || ''} />
+          {p.type === 'video' ? <MediaImg src={p.posterSrc} mediaId={p.poster} alt={p.caption || 'Video'} /> : <MediaImg src={p.src} mediaId={p.mediaId} alt={p.caption || ''} />}
+          {p.type === 'video' && <span className="photo-video"><Play size={14} fill="currentColor" />{p.duration ? fmtDur(p.duration) : ''}</span>}
           {more > 0 && i === shown.length - 1 && <span className="photo-more">+{more}</span>}
         </button>
       ))}
@@ -24,23 +27,36 @@ export function PhotoGrid({ trip, db, limit, onOpen }) {
   )
 }
 
-export function AddPhotosButton({ tripId, size = 'sm', variant = 'outline' }) {
+export function AddPhotosButton({ tripId, size = 'sm', variant = 'outline', label = 'Add photos & videos' }) {
   const [busy, setBusy] = useState(false)
   async function onFiles(e) {
     const files = [...(e.target.files || [])].slice(0, 12)
+    e.target.value = ''
     if (!files.length) return
     setBusy(true)
     const items = []
-    for (const f of files) items.push({ mediaId: await saveMedia(await readImage(f, 1400, 1400)) })
-    addTripPhotos(tripId, items)
+    for (const f of files) {
+      try {
+        if (f.type.startsWith('video/')) {
+          const v = await readVideo(f)
+          items.push({ type: 'video', mediaId: await saveMedia(v.blob), poster: await saveMedia(v.poster), duration: v.duration })
+        } else items.push({ mediaId: await saveMedia(await readImage(f, 1400, 1400)) })
+      } catch (err) {
+        console.error(err)
+        toast(err.message || `Couldn't add ${f.name}`, 'x')
+      }
+    }
+    if (items.length) {
+      addTripPhotos(tripId, items)
+      const vids = items.filter((i) => i.type === 'video').length, pics = items.length - vids
+      toast(`Added ${[pics && `${pics} photo${pics > 1 ? 's' : ''}`, vids && `${vids} video${vids > 1 ? 's' : ''}`].filter(Boolean).join(' and ')} to the album`, 'check')
+    }
     setBusy(false)
-    toast(`Added ${items.length} photo${items.length > 1 ? 's' : ''} to the album`, 'check')
-    e.target.value = ''
   }
   return (
     <label className={`btn btn-${variant} btn-${size}`} aria-disabled={busy}>
-      <ImagePlus size={15} />{busy ? 'Adding…' : 'Add photos'}
-      <input type="file" accept="image/*" multiple hidden onChange={onFiles} disabled={busy} />
+      <ImagePlus size={15} />{busy ? 'Uploading…' : label}
+      <input type="file" accept="image/*,video/*" multiple hidden onChange={onFiles} disabled={busy} />
     </label>
   )
 }

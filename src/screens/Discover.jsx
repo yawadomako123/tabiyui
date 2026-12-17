@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Search, Compass, Plus, Navigation, Sparkles, MapPin, SlidersHorizontal, Layers, Map as MapIcon, X, Lightbulb } from 'lucide-react'
+import { Search, Compass, Plus, Navigation, Sparkles, MapPin, SlidersHorizontal, Layers, Map as MapIcon, X, Lightbulb, Clapperboard } from 'lucide-react'
 import SwipeDeck from '../components/SwipeDeck.jsx'
 import MapView from '../components/MapView.jsx'
 import FilterDialog, { EMPTY_FILTERS, applyFilters, countFilters } from '../components/Filters.jsx'
@@ -22,14 +22,15 @@ function sortSamples(list, mode, user, db) {
 
 const loadFilters = () => { try { return { ...EMPTY_FILTERS, ...JSON.parse(sessionStorage.getItem('tabiyui-filters')) } } catch { return EMPTY_FILTERS } }
 
-export default function Discover({ goPost, goProfile }) {
+export default function Discover({ goPost, goProfile, only = 'swipe' }) {
   const db = useDb()
   const nav = useNav()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => { const v = sessionStorage.getItem('tabiyui-swipe-q') || ''; sessionStorage.removeItem('tabiyui-swipe-q'); return v })
   const [skipped, setSkipped] = useState(skippedSamples) // samples skipped on this device
   const [mode, setMode] = useState('nearby')
-  const [view, setViewState] = useState(() => sessionStorage.getItem('tabiyui-discover-view') || 'swipe')
-  const setView = (v) => { setViewState(v); sessionStorage.setItem('tabiyui-discover-view', v) }
+  // The Swipe tab shows only the cards; Map and Ideas are shown inside Explore.
+  const view = only
+  const setView = (v) => v === 'swipe' ? nav.go('discover') : nav.openExplore(v)
   const [filters, setFiltersState] = useState(loadFilters)
   const [showFilters, setShowFilters] = useState(false)
   const [picked, setPicked] = useState(null)
@@ -66,17 +67,15 @@ export default function Discover({ goPost, goProfile }) {
 
   return (
     <div className={cn('page', view === 'swipe' ? 'page-deck' : view === 'map' ? 'page-map' : 'page-ideas')}>
-      <header className="page-head row-head">
-        <div>
-          <h1>Discover</h1>
-          <p className="muted">{view === 'ideas' ? `${count} trip idea${count === 1 ? '' : 's'}` : <>{count} trip{count === 1 ? '' : 's'}<span className="hide-sm"> {samples.length > 0 ? 'to explore' : view === 'swipe' ? 'looking for travelers' : 'on the map'}</span></>}</p>
-        </div>
-        <div className="tabs-list" role="tablist" aria-label="View">
-          <button role="tab" aria-selected={view === 'swipe'} className={cn(view === 'swipe' && 'on')} onClick={() => setView('swipe')}><Layers size={14} />Swipe</button>
-          <button role="tab" aria-selected={view === 'map'} className={cn(view === 'map' && 'on')} onClick={() => setView('map')}><MapIcon size={14} />Map</button>
-          <button role="tab" aria-selected={view === 'ideas'} className={cn(view === 'ideas' && 'on')} onClick={() => setView('ideas')}><Lightbulb size={14} />Ideas</button>
-        </div>
-      </header>
+      {view === 'swipe' && (
+        <header className="page-head row-head">
+          <div>
+            <h1>Discover</h1>
+            <p className="muted">{count} trip{count === 1 ? '' : 's'}<span className="hide-sm"> {samples.length > 0 ? 'to explore' : 'looking for travelers'}</span></p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => nav.openExplore('moments')}><Clapperboard size={15} />Moments</Button>
+        </header>
+      )}
 
       <div className="discover-tools">
         {view === 'swipe' && (
