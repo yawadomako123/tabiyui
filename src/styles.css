@@ -1215,6 +1215,12 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 .explore-tabs::-webkit-scrollbar { display: none; }
 .explore-tabs button { flex: none; display: inline-flex; align-items: center; gap: .4rem; height: 34px; padding: 0 .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--background); color: var(--muted-foreground); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; transition: all .15s; }
 .explore-tabs button.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+/* Phones: the four tabs share the row instead of scrolling off the edge. */
+@media (max-width: 560px) {
+  .explore-tabs { gap: .3rem; padding-inline: .75rem; }
+  .explore-tabs button { flex: 1 1 auto; justify-content: center; gap: .3rem; padding: 0 .45rem; font-size: .8rem; }
+}
+@media (max-width: 350px) { .explore-tabs button svg { display: none; } }
 .explore > .page { flex: 1; min-height: 0; overflow-y: auto; width: 100%; padding-top: .4rem; }
 .explore-moments .explore-tabs { max-width: 540px; }
 
