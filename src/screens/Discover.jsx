@@ -3,14 +3,22 @@ import { Search, Compass, Plus, Navigation, Sparkles, MapPin, SlidersHorizontal,
 import SwipeDeck from '../components/SwipeDeck.jsx'
 import MapView from '../components/MapView.jsx'
 import FilterDialog, { EMPTY_FILTERS, applyFilters, countFilters } from '../components/Filters.jsx'
-import { TripCard, SampleCard, Cover, fmtDates } from '../components/bits.jsx'
+import { PassCard, Cover, fmtDates } from '../components/bits.jsx'
 import { sampleTrips, SAMPLES_UNTIL, skippedSamples, skipSample, unskipSample } from '../samples.js'
 import { Button, Empty, Flag, cn } from '../components/ui.jsx'
 import { countryName } from '../config.js'
 import { useNav } from '../nav.js'
 import { useVisa, passportOf } from '../visa.js'
-import { useDb, discoverDeck, visibleTrips, swipe, undoSwipe, toast, liveIdeas } from '../store.js'
+import { useDb, discoverDeck, visibleTrips, swipe, undoSwipe, toast, liveIdeas, vibeMatch } from '../store.js'
+import { km } from '../geo.js'
 import { IdeasView } from '../components/Ideas.jsx'
+
+// Near me: closest destinations to your home city first. Best match: most travel vibes in common first.
+function sortSamples(list, mode, user, db) {
+  const scored = list.map((t) => ({ t, d: km(user, { lat: t.destLat, lon: t.destLon }) ?? 1e9, m: vibeMatch(user, t, db) }))
+  scored.sort((a, b) => mode === 'nearby' ? a.d - b.d || b.m - a.m : b.m - a.m || a.d - b.d)
+  return scored.map((x) => x.t)
+}
 
 const loadFilters = () => { try { return { ...EMPTY_FILTERS, ...JSON.parse(sessionStorage.getItem('tabiyui-filters')) } } catch { return EMPTY_FILTERS } }
 
@@ -33,7 +41,7 @@ export default function Discover({ goPost, goProfile }) {
   const matchesSearch = (t) => !q || `${t.destination} ${countryName(t.country)}`.toLowerCase().includes(q.toLowerCase())
   // While there are few real trips, labelled sample trips fill the deck and the map (after the real ones).
   const showSamples = visibleTrips(db).length < SAMPLES_UNTIL
-  const samples = showSamples ? applyFilters(sampleTrips().filter((t) => !t.womenOnly), { ...filters, following: false }, db, visa.rules).filter(matchesSearch) : []
+  const samples = showSamples ? sortSamples(applyFilters(sampleTrips().filter((t) => !t.womenOnly), { ...filters, following: false }, db, visa.rules).filter(matchesSearch), mode, meUser, db) : []
   const realDeck = applyFilters(discoverDeck(db, mode), filters, db, visa.rules).filter(matchesSearch)
   const deck = [...realDeck, ...samples.filter((t) => !skipped.has(t.id))]
   const realMap = applyFilters(visibleTrips(db), filters, db, visa.rules).filter(matchesSearch)
@@ -99,10 +107,11 @@ export default function Discover({ goPost, goProfile }) {
           <SwipeDeck
             items={deck}
             onSwipe={onSwipe}
-            onUndo={() => { if (last.current) { if (last.current.startsWith('sample_')) { setSkipped(unskipSample(last.current)) } else undoSwipe(last.current); last.current = null } }}
+            onUndo={() => { if (!last.current) { toast('Nothing to undo yet', 'x'); return false } if (last.current.startsWith('sample_')) setSkipped(unskipSample(last.current)); else undoSwipe(last.current); last.current = null; return true }}
+            onOpen={(t) => { if (!t.sample) nav.openTrip(t.id) }}
             rightLabel="Join"
             leftLabel="Skip"
-            renderCard={(t) => t.sample ? <SampleCard trip={t} db={db} /> : <TripCard trip={t} db={db} />}
+            renderCard={(t) => <PassCard trip={t} db={db} mode={mode} />}
             empty={
               <Empty icon={Compass} title={q || nFilters ? 'No trips match' : "You've seen every trip"} text={q || nFilters ? 'Try fewer filters, or look at the map.' : 'Check back soon, or post your own and let travelers find you.'}>
                 {nFilters > 0 ? <Button variant="outline" onClick={() => setFilters(EMPTY_FILTERS)}>Clear filters</Button> : <div className="row-gap"><Button onClick={goPost}><Plus size={16} />Post a trip</Button>{nIdeas > 0 && <Button variant="outline" onClick={() => setView('ideas')}><Lightbulb size={16} />See {nIdeas} trip idea{nIdeas === 1 ? '' : 's'}</Button>}</div>}

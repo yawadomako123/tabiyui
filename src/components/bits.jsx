@@ -91,6 +91,84 @@ export function TripCard({ trip, db, detailed }) {
   )
 }
 
+// Three-letter code for the ticket, e.g. "Accra" -> "ACC", "New York" -> "NYO".
+const code3 = (name = '') => {
+  const w = name.normalize('NFD').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).filter(Boolean)
+  const c = w.length > 1 ? w[0][0] + w[1].slice(0, 2) : (w[0] || '???').slice(0, 3)
+  return c.toUpperCase().padEnd(3, '·')
+}
+const shortDate = (d) => new Date(d + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const nightsOf = (t) => Math.max(1, Math.round((new Date(t.end + 'T00:00') - new Date(t.start + 'T00:00')) / 864e5))
+
+// The Discover card: a boarding pass. Photo on the ticket, a torn perforation, then the stub with
+// every detail in its own labelled box. It always fits the card: nothing scrolls or hides underneath.
+export function PassCard({ trip, db, mode }) {
+  const { openUser } = useNav()
+  const meUser = db.users[db.meId]
+  const owner = trip.sample ? null : db.users[trip.ownerId]
+  const match = vibeMatch(meUser, trip, db)
+  const near = trip.sample ? null : closestInTrip(meUser, trip, db.users)
+  const dist = km(meUser, { lat: trip.destLat, lon: trip.destLon })
+  const saved = !trip.sample && isSaved(trip.id, db)
+  const soon = countdown(trip)
+  const from = meUser?.city ? code3(meUser.city) : 'YOU'
+  const where = near && near.tier <= 2 ? (near.tier === 0 ? 'lives near you' : near.tier === 1 ? 'in your country' : `${fmtKm(near.km)} from you`) : null
+  const nearText = where && (near.isHost ? `Host · ${where}` : `${near.user.name} (crew) ${where}`)
+  return (
+    <article className={'pass' + (trip.sample ? ' pass-sample' : '')}>
+      <Cover trip={trip} className="pass-cover">
+        <div className="pass-top">
+          <span className={'pass-pill' + (mode === 'match' ? ' on' : '')}><Sparkles size={12} />{match}% match</span>
+          {dist != null && <span className={'pass-pill' + (mode === 'nearby' ? ' on' : '')}><Navigation size={12} />{dist < 60 ? 'Near you' : fmtKm(dist)}</span>}
+          {trip.womenOnly && <span className="pass-pill"><Venus size={12} />Women only</span>}
+          {trip.sample && <span className="pass-pill pass-pill-sample"><Lightbulb size={12} />Sample</span>}
+          {!trip.sample && !isPast(trip) && trip.ownerId !== db.meId && (
+            <button className="save-btn" aria-label={saved ? 'Remove from saved' : 'Save trip'} aria-pressed={saved}
+              onClick={(e) => { e.stopPropagation(); toast(toggleSave(trip.id) ? 'Saved. Find it in My trips.' : 'Removed from saved', 'check') }}>
+              <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />
+            </button>
+          )}
+        </div>
+        <div className="pass-title">
+          <div className="pass-route" aria-hidden="true"><span>{from}</span><i /><Plane size={14} /><i /><span>{code3(trip.destination)}</span></div>
+          <h2>{trip.destination}</h2>
+          <p><Flag code={trip.country} size={16} />{countryName(trip.country)}</p>
+        </div>
+      </Cover>
+      <div className="pass-tear" aria-hidden="true" />
+      <div className="pass-stub">
+        <dl className="pass-grid">
+          <div><dt>Depart</dt><dd>{shortDate(trip.start)}</dd></div>
+          <div><dt>Nights</dt><dd>{nightsOf(trip)}</dd></div>
+          <div><dt>{soon?.startsWith('In ') ? 'Leaves in' : 'Leaves'}</dt><dd className="pass-accent">{soon ? soon.replace('In ', '') : shortDate(trip.start)}</dd></div>
+          <div><dt>Budget</dt><dd>{budgetLabel(trip.budget)}</dd></div>
+          <div><dt>Crew</dt><dd>{trip.sample ? trip.groupSize : `${trip.members.length}/${trip.groupSize}`}</dd></div>
+          <div><dt>{trip.sample ? 'Host' : 'Spots'}</dt><dd>{trip.sample ? 'You?' : spotsLeft(trip)}</dd></div>
+        </dl>
+        <TripVisa trip={trip} user={meUser} />
+        <VibeChips ids={trip.vibes} />
+        {trip.description && <p className="pass-desc">{trip.description}</p>}
+        <div className="pass-foot">
+          {trip.sample ? (
+            <span className="pass-sample-note"><Lightbulb size={15} /><span><b>Nobody's hosting this yet.</b> Swipe right to make it your trip.</span></span>
+          ) : (
+            <>
+              <button type="button" className="pass-host" onClick={(e) => { e.stopPropagation(); openUser(owner.id) }}>
+                <Avatar user={owner} size={34} />
+                <span className="min0">
+                  <span className="strong host-name">{owner?.name}{owner?.age ? `, ${owner.age}` : ''}<Verified user={owner} /></span>
+                  <span className="muted xsmall pass-host-sub">{nearText || `Host · ${owner?.city || 'Traveler'}`}</span>
+                </span>
+              </button>
+              <Members trip={trip} users={db.users} size={24} />
+            </>
+          )}
+        </div>
+      </div>
+    </article>
+  )
+}
+
 // A sample trip: no host, can't be joined. Swiping right starts your own trip with these details.
 export function SampleCard({ trip, db }) {
   const meUser = db.users[db.meId]

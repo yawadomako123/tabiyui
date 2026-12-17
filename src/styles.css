@@ -1074,3 +1074,82 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 
 .legal-links { text-align: center; }
 .legal-links a, .fine a { color: inherit; text-decoration: underline; }
+
+/* ---------- swipe deck motion ---------- */
+.deck-card { transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .28s ease; container-type: size; }
+.deck-card-behind { opacity: 1; box-shadow: none; pointer-events: none; }
+.deck-in-left { animation: deck-in-left .4s cubic-bezier(.2,.9,.25,1.15); }
+.deck-in-right { animation: deck-in-right .4s cubic-bezier(.2,.9,.25,1.15); }
+@keyframes deck-in-left { from { transform: translate(-115%, 30px) rotate(-16deg); opacity: .3; } }
+@keyframes deck-in-right { from { transform: translate(115%, 30px) rotate(16deg); opacity: .3; } }
+.round-undo:active { transform: scale(.9); }
+.undo-spin { animation: undo-spin .5s cubic-bezier(.3,1.4,.5,1); }
+@keyframes undo-spin { from { transform: rotate(0); } 40% { transform: rotate(-200deg) scale(1.15); } to { transform: rotate(-360deg); } }
+.truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- boarding pass card ---------- */
+.pass { --notch: 13px; height: 100%; display: flex; flex-direction: column; background: var(--card); }
+.pass-cover { flex: 0 0 auto; height: 41%; min-height: 150px; padding: .85rem .95rem 1rem; display: flex; flex-direction: column; justify-content: space-between; }
+.pass-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.18) 0%, transparent 35%, rgba(0,0,0,.55) 100%); pointer-events: none; }
+.pass-top { position: relative; z-index: 1; display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.pass-top .save-btn { margin-left: auto; width: 32px; height: 32px; }
+.pass-pill { display: inline-flex; align-items: center; gap: .3rem; height: 26px; padding: 0 .6rem; border-radius: 999px; font-size: .74rem; font-weight: 600; color: #fff; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.pass-pill.on { background: #fff; color: #111; border-color: #fff; }
+.pass-pill-sample { background: var(--accent); border-color: var(--accent); }
+.pass-title { position: relative; z-index: 1; color: #fff; }
+.pass-route { display: flex; align-items: center; gap: .4rem; font: 700 .72rem/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .14em; opacity: .92; margin-bottom: .45rem; }
+.pass-route i { flex: 0 1 34px; height: 0; border-top: 1.5px dashed rgba(255,255,255,.75); }
+.pass-title h2 { font-size: 2.05rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.02; text-shadow: 0 2px 16px rgba(0,0,0,.3); }
+.pass-title p { display: flex; align-items: center; gap: .4rem; font-size: .86rem; opacity: .95; margin-top: .3rem; }
+
+/* the tear: two notches bitten out of the card edges joined by a dotted perforation */
+.pass-tear { position: relative; flex: none; height: 0; z-index: 2; }
+.pass-tear::before { content: ''; position: absolute; left: calc(var(--notch) + 6px); right: calc(var(--notch) + 6px); top: 0; border-top: 2px dotted var(--border); }
+.pass-tear::after { content: ''; position: absolute; top: calc(var(--notch) * -1); left: calc(var(--notch) * -1); right: calc(var(--notch) * -1); height: calc(var(--notch) * 2);
+  background: radial-gradient(circle at var(--notch) 50%, var(--background) calc(var(--notch) - .5px), var(--border) calc(var(--notch) - .5px), var(--border) var(--notch), transparent calc(var(--notch) + .5px)) left / calc(var(--notch) * 2) 100% no-repeat,
+              radial-gradient(circle at var(--notch) 50%, var(--background) calc(var(--notch) - .5px), var(--border) calc(var(--notch) - .5px), var(--border) var(--notch), transparent calc(var(--notch) + .5px)) right / calc(var(--notch) * 2) 100% no-repeat; }
+
+.pass-stub { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .6rem; padding: .95rem .95rem .85rem; }
+.pass-grid { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.pass-grid > div { padding: .42rem .6rem; min-width: 0; }
+.pass-grid > div:nth-child(-n+3) { border-bottom: 1px solid var(--border); }
+.pass-grid > div:not(:nth-child(3n+1)) { border-left: 1px solid var(--border); }
+.pass-grid dt { font: 600 .6rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--muted-foreground); }
+.pass-grid dd { margin: .12rem 0 0; font-weight: 700; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pass-accent { color: var(--accent); }
+.pass-stub .trip-visa { padding: .4rem .6rem; font-size: .8rem; }
+.pass-stub .chips { flex-wrap: nowrap; overflow: hidden; mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.pass-stub .chip { flex: none; }
+.pass-desc { font-size: .88rem; line-height: 1.45; color: var(--muted-foreground); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pass-foot { margin-top: auto; display: flex; align-items: center; gap: .6rem; padding-top: .65rem; border-top: 1px dashed var(--border); }
+.pass-host { display: flex; align-items: center; gap: .55rem; min-width: 0; flex: 1; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pass-host:hover .host-name { text-decoration: underline; text-underline-offset: 2px; }
+.pass-foot .members { flex: none; }
+.pass-sample-note { display: flex; gap: .5rem; align-items: flex-start; font-size: .82rem; line-height: 1.35; color: var(--muted-foreground); }
+.pass-sample-note svg { color: var(--accent); flex: none; margin-top: 1px; }
+
+/* shorter screens: drop the least important lines rather than hiding anything under a scroll */
+@container (max-height: 520px) { .pass-desc { -webkit-line-clamp: 1; line-clamp: 1; } .pass-cover { height: 37%; } }
+@container (max-height: 470px) { .pass-desc { display: none; } .pass-title h2 { font-size: 1.7rem; } }
+@container (max-height: 410px) { .pass-stub .chips { display: none; } .pass-route { display: none; } }
+@container (max-height: 350px) { .pass-stub .trip-visa { display: none; } .pass-cover { min-height: 120px; } }
+.pass-host-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.pass-stub .trip-visa > .grow > span:first-child { font-size: 0; }
+.pass-stub .trip-visa > .grow > span:first-child::before { content: 'Visa'; font-size: .8rem; font-weight: 600; margin-right: .35rem; }
+.pass-stub .trip-visa > .grow { flex-direction: row; align-items: center; flex-wrap: nowrap; }
+@container (max-height: 350px) {
+  .pass-cover { height: 36%; min-height: 96px; padding: .6rem .8rem .7rem; }
+  .pass-title h2 { font-size: 1.45rem; }
+  .pass-title p { margin-top: .15rem; font-size: .8rem; }
+  .pass-stub { gap: .45rem; padding: .7rem .75rem .6rem; }
+  .pass-grid > div { padding: .28rem .5rem; }
+  .pass-grid dd { font-size: .86rem; margin-top: 0; }
+  .pass-foot { padding-top: .45rem; }
+  .pass-host .avatar { width: 28px !important; height: 28px !important; }
+  .pass-host-sub { -webkit-line-clamp: 1; }
+}
+@container (max-height: 290px) {
+  .pass-grid > div:nth-child(n+4) { display: none; }
+  .pass-grid > div:nth-child(-n+3) { border-bottom: 0; }
+  .pass-host-sub { display: none; }
+}

@@ -1,6 +1,6 @@
 // Travelers: albums from trips people have been on, so you can find hosts you'd travel with and follow them.
 import { useState } from 'react'
-import { Users, CalendarDays, Images, Sparkles } from 'lucide-react'
+import { Users, CalendarDays, Images, Sparkles, UserCheck } from 'lucide-react'
 import { Avatar, Empty, Flag, cn } from '../components/ui.jsx'
 import { Verified, FollowButton, UserLink } from '../components/kit.jsx'
 import { PhotoGrid } from '../components/Album.jsx'
@@ -13,7 +13,7 @@ export default function Travelers() {
   const db = useDb()
   const nav = useNav()
   const [tab, setTab] = useState('everyone')
-  const following = followingOf(db.meId, db)
+  const following = followingOf(db.meId, db).filter((id) => db.users[id]) // only people whose profile still exists
   const meUser = db.users[db.meId]
   const all = albums(db)
   const feed = tab === 'following' ? all.filter((t) => t.members.some((m) => following.includes(m))) : all
@@ -53,7 +53,23 @@ export default function Travelers() {
         <button role="tab" aria-selected={tab === 'following'} className={cn(tab === 'following' && 'on')} onClick={() => setTab('following')}>Following <span className="count">{following.length}</span></button>
       </div>
 
-      {feed.length ? (
+      {tab === 'following' && (following.length ? (
+        <section className="stack-sm">
+          <h3 className="section-title"><UserCheck size={16} />You follow {following.length} {following.length === 1 ? 'person' : 'people'}</h3>
+          <div className="people-row">
+            {following.map((id) => db.users[id]).filter(Boolean).map((u) => (
+              <div key={u.id} className="card person-chip" role="button" tabIndex={0} onClick={() => nav.openUser(u.id)} onKeyDown={(e) => e.key === 'Enter' && nav.openUser(u.id)}>
+                <Avatar user={u} size={56} ring />
+                <span className="strong person-name">{u.name}<Verified user={u} size={14} /></span>
+                <span className="muted xsmall">{u.city || 'Traveler'}</span>
+                <FollowButton userId={u.id} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : <Empty icon={UserCheck} title="You're not following anyone yet" text="Tap Follow on someone above or on their profile. You'll hear when they host a trip." />)}
+
+      {tab === 'following' && !following.length ? null : feed.length ? (
         <div className="feed">
           {feed.map((t) => {
             const host = db.users[t.ownerId]
@@ -79,7 +95,7 @@ export default function Travelers() {
           })}
         </div>
       ) : (
-        <Empty icon={Users} title={tab === 'following' ? 'Nothing from people you follow yet' : 'No trip albums yet'} text="Follow travelers above, and their trip photos will show up here." />
+        <Empty icon={Users} title={tab === 'following' ? 'No trip albums from them yet' : 'No trip albums yet'} text={tab === 'following' ? 'When people you follow finish a trip and share photos, they show up here.' : 'Follow travelers above, and their trip photos will show up here.'} />
       )}
     </div>
   )
