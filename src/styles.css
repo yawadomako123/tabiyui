@@ -1071,3 +1071,6 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 .mini-sample { border-style: dashed; }
 .idea-sample { border-style: dashed; }
 .sample-tag { display: inline-flex; align-items: center; gap: .25rem; font-size: .72rem; font-weight: 600; padding: .15rem .5rem; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); flex-shrink: 0; }
+
+.legal-links { text-align: center; }
+.legal-links a, .fine a { color: inherit; text-decoration: underline; }

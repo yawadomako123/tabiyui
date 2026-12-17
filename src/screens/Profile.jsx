@@ -29,6 +29,7 @@ export default function Profile({ authUser }) {
         }}><UserPlus size={16} />Invite friends to {APP_NAME}</Button>
         <SafetyCenter db={db} user={user} />
         <Button variant="outline" className="w-full" onClick={signOut}><LogOut size={16} />Sign out{authUser?.email ? ` (${authUser.email})` : ''}</Button>
+        <p className="legal-links muted small"><a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a> · <a href="/terms" target="_blank" rel="noreferrer">Terms of Service</a> · <a href="mailto:hello@nienalabs.com">Contact us</a></p>
         <DeleteAccount />
         {db.isAdmin && isRemote() && <UsageStats />}
         {db.isAdmin && <SafetyTeam db={db} />}

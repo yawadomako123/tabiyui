@@ -68,7 +68,7 @@ export default function SignIn({ invite }) {
             <li><MessageCircle size={16} />Group chat opens the moment someone joins</li>
             <li><ShieldCheck size={16} />Everyone is verified with Google, a live selfie and an ID</li>
           </ul>
-          <p className="fine muted">By continuing you agree to travel kindly and respect your crew.</p>
+          <p className="fine muted">By continuing you agree to our <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>, and to travel kindly and respect your crew.</p>
         </div>
       </div>
     </div>
