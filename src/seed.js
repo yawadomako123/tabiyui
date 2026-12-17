@@ -42,6 +42,18 @@ const PAST = [
 ]
 const CAPTIONS = ['Golden hour hit different', 'The whole crew', 'Breakfast views', 'Best day of the trip', 'Could stay here forever', 'Lost count of the photos', 'Last night together', 'Found this spot by accident']
 
+// Posts from demo travelers (placeholder photos), so the Explore feed and profiles have some.
+const POSTS = [
+  { by: 2, place: ['Zanzibar', 'tz', -6.1659, 39.2026], topic: 'stays', n: 3, caption: 'Found a beach bungalow in Paje for $35 a night. Breakfast included, kitesurfers everywhere. #zanzibar #budgettravel' },
+  { by: 0, place: ['Accra', 'gh', 5.6037, -0.187], topic: 'food', n: 2, caption: 'Kelewele at Osu night market is non-negotiable. Ask for extra ginger. #accra #streetfood' },
+  { by: 7, place: ['Kyoto', 'jp', 35.0116, 135.7681], topic: 'tips', n: 4, caption: 'Fushimi Inari at 6am: no crowds, just you and the gates. Take the first train from Kyoto station.' },
+  { by: 6, place: ['Cape Town', 'za', -33.9249, 18.4241], topic: 'nature', n: 2, caption: 'Lion\'s Head for sunrise. 90 minutes up, bring a headlamp and a jacket. Worth every step.' },
+  { by: 3, place: ['Marrakech', 'ma', 31.6295, -7.9811], topic: 'gems', n: 3, caption: 'Le Jardin Secret is calmer than Majorelle and half the price. Rooftop café at the top. #morocco' },
+  { by: 4, place: ['Lisbon', 'pt', 38.7223, -9.1393], topic: 'budget', n: 1, caption: 'Lisbon on €40 a day: hostel, tram 28 at 8am, pastéis de nata for breakfast and a free walking tour.' },
+  { by: 1, place: ['Lagos', 'ng', 6.5244, 3.3792], topic: 'nightlife', n: 2, caption: 'Friday in Lagos. Start at a rooftop in VI, end wherever the music takes you. #detty' },
+  { by: 5, place: ['Bali', 'id', -8.3405, 115.092], topic: 'vlog', n: 5, caption: 'Day 3 in Bali: rice terraces, a waterfall nobody told us about, then sunset in Uluwatu.' },
+]
+
 // When you follow a demo host, they announce one of these a few seconds later.
 export const NEW_TRIP_IDEAS = [
   { destination: 'Seychelles', country: 'sc', destLat: -4.6796, destLon: 55.492, groupSize: 4, budget: '$$$', vibes: ['beach', 'luxury', 'photo'], description: 'Island hopping between Mahé, Praslin and La Digue. Bikes, beaches and giant tortoises.' },
@@ -97,10 +109,21 @@ export function seedDb() {
     i_seed_1: { id: 'i_seed_1', userId: ids[2], destination: 'Marrakech', country: 'ma', lat: 31.6295, lon: -7.9811, when: month(4), note: 'Souks, a desert night in the Agafay and a hammam. Looking for 3 or 4 people who like to wander.', interested: [ids[5], ids[7]], createdAt: Date.now() - 864e5 },
     i_seed_2: { id: 'i_seed_2', userId: ids[1], destination: 'Kilimanjaro', country: 'tz', lat: -3.0674, lon: 37.3556, when: '', note: 'Want to finally climb it. Machame route, 7 days. Need fit, patient people.', interested: [ids[3]], createdAt: Date.now() - 3 * 864e5 },
   }
+  const posts = {}, postLikes = {}
+  POSTS.forEach((p, i) => {
+    const id = 'post_seed_' + i
+    const [destination, country, lat, lon] = p.place
+    posts[id] = {
+      id, userId: ids[p.by], caption: p.caption, topic: p.topic, place: { destination, country, lat, lon },
+      media: Array.from({ length: p.n }, (_, k) => ({ type: 'photo', src: `https://picsum.photos/seed/tabi-post-${i}-${k}/900/1400` })),
+      createdAt: Date.now() - (i * 7 + 2) * 3600e3,
+    }
+    postLikes[id] = ids.filter((_, j) => j !== p.by && (i + j) % 3 !== 0)
+  })
   // A few demo people already follow each other.
   const follows = { bot_0: ['bot_2', 'bot_6', 'bot_1'], bot_2: ['bot_0', 'bot_4'], bot_6: ['bot_0'], bot_7: ['bot_4', 'bot_2'], bot_3: ['bot_5'] }
   return {
     version: 3, meId: null, users, trips, requests: {}, swipes: {}, messages: {}, reads: {}, events: [],
-    notifications: [], follows, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas, checkins: {},
+    notifications: [], follows, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas, checkins: {}, posts, postLikes,
   }
 }

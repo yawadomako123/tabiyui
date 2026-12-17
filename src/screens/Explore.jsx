@@ -1,19 +1,21 @@
-// Explore: the social side of Tabiyui. Moments is a full-screen feed of photos and videos from real
-// crews (like, double-tap, see who went together, then find a trip there), mixed with trips that are
-// still looking for people and labelled destination spotlights. Map, Ideas and People live here too.
+// Explore: the social side of Tabiyui. Moments is a full-screen feed: travel videos and photos people
+// post (vlogs, food, stays, tips), albums from real crews (see who went together, then find a trip
+// there), trips still looking for people, and labelled destination spotlights. "For you" mixes it all;
+// "Following" is just the people you follow. Map, Ideas and People live here too.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Heart, Share2, Users, Volume2, VolumeX, MapPin, Map as MapIcon, Lightbulb, Clapperboard, Sparkles, Plane, CalendarDays, Images, Layers, MessageCircle } from 'lucide-react'
+import { Heart, Share2, Users, Volume2, VolumeX, MapPin, Map as MapIcon, Lightbulb, Clapperboard, Sparkles, Plane, CalendarDays, Images, Layers, MessageCircle, Plus, UserPlus } from 'lucide-react'
 import { CommentsSheet } from '../components/Comments.jsx'
 import { ShareMoment } from '../components/ShareMoment.jsx'
 import Discover from './Discover.jsx'
 import Travelers from './Travelers.jsx'
 import { MediaView, FollowButton, Verified } from '../components/kit.jsx'
+import { PostReel, ReelVideo, useInView } from '../components/Posts.jsx'
 import { Avatar, Button, Flag, cn } from '../components/ui.jsx'
 import { Cover, fmtDates } from '../components/bits.jsx'
 import { useNav } from '../nav.js'
 import { countryName } from '../config.js'
 import { sampleTrips } from '../samples.js'
-import { useDb, isBlockedPair, isPast, isFull, spotsLeft, vibeMatch, likesOf, likedByMe, toggleLike, commentsOf } from '../store.js'
+import { useDb, isBlockedPair, isPast, isFull, spotsLeft, vibeMatch, likesOf, likedByMe, toggleLike, commentsOf, visiblePosts, postLikesOf, postCommentsOf, followingOf } from '../store.js'
 
 const VIEWS = [
   { id: 'moments', label: 'Moments', icon: Clapperboard },
@@ -43,11 +45,41 @@ export default function Explore() {
 }
 
 // ---------- the feed ----------
-function buildFeed(db) {
+// For you: posts ranked by how much people engage and how fresh they are (a nudge for places on your
+// dream list and people you follow), with crew albums, open trips and spotlights mixed in.
+function rankPosts(db, posts) {
+  const me = db.users[db.meId]
+  const follows = new Set(followingOf(db.meId, db))
+  const dreams = new Set(me?.dreams || [])
+  const score = (p) => {
+    const hours = (Date.now() - p.createdAt) / 36e5
+    let s = (1 + postLikesOf(p.id, db).length * 2 + postCommentsOf(p.id, db).length * 3) / Math.pow(hours + 2, 1.3)
+    if (follows.has(p.userId)) s *= 1.6
+    if (p.place && dreams.has(p.place.country)) s *= 1.5
+    if (p.userId === db.meId && hours < 0.5) s *= 1000 // what you just posted comes first
+    return s
+  }
+  return posts.map((p) => [p, score(p)]).sort((a, b) => b[1] - a[1]).map(([p]) => p)
+}
+
+function buildFeed(db, mode) {
   const me = db.users[db.meId]
   const ok = (t) => !isBlockedPair(db.meId, t.ownerId, db) && t.members.every((m) => !isBlockedPair(db.meId, m, db))
   const trips = Object.values(db.trips).filter(ok)
   const latest = (t) => Math.max(...t.photos.map((p) => p.createdAt || 0))
+  const posts = visiblePosts(db)
+
+  if (mode === 'following') {
+    const follows = new Set([...followingOf(db.meId, db), db.meId])
+    const items = [
+      ...posts.filter((p) => follows.has(p.userId)).map((p) => ({ kind: 'post', id: 'p_' + p.id, postId: p.id, at: p.createdAt })),
+      ...trips.filter((t) => t.photos?.length && isPast(t) && t.members.some((m) => m !== db.meId && follows.has(m)))
+        .map((t) => ({ kind: 'album', id: 'a_' + t.id, trip: t, at: latest(t) })),
+    ]
+    return items.sort((a, b) => b.at - a.at)
+  }
+
+  const ranked = rankPosts(db, posts).map((p) => ({ kind: 'post', id: 'p_' + p.id, postId: p.id }))
   // Albums go public once the trip is over (the crew's chat photos land in the album too).
   const albums = trips.filter((t) => t.photos?.length && isPast(t)).sort((a, b) => latest(b) - latest(a))
     .map((t) => ({ kind: 'album', id: 'a_' + t.id, trip: t }))
@@ -59,63 +91,72 @@ function buildFeed(db) {
     .filter((t) => !seen.has(t.destination.toLowerCase()))
     .sort((a, b) => vibeMatch(me, b, db) - vibeMatch(me, a, db)).slice(0, 14)
     .map((t) => ({ kind: 'spot', id: 's_' + t.id, trip: t }))
-  // Two crew moments, then a trip looking for people, then a spotlight, and so on.
+  // Mostly people's posts and crew moments, then a trip looking for people, then a spotlight.
+  // Spotlights thin out as more real posts come in.
   const out = []
-  let a = 0, o = 0, s = 0
-  while (a < albums.length || o < open.length || s < spots.length) {
-    for (let k = 0; k < 2 && a < albums.length; k++) out.push(albums[a++])
+  let p = 0, a = 0, o = 0, s = 0
+  const spotEvery = ranked.length > 30 ? 3 : 1
+  for (let round = 0; p < ranked.length || a < albums.length || o < open.length || s < spots.length; round++) {
+    for (let k = 0; k < 3 && p < ranked.length; k++) out.push(ranked[p++])
+    if (a < albums.length) out.push(albums[a++])
     if (o < open.length) out.push(open[o++])
-    if (s < spots.length) out.push(spots[s++])
+    if (s < spots.length && round % spotEvery === 0) out.push(spots[s++])
+    else if (p >= ranked.length && a >= albums.length && o >= open.length) s = spots.length
   }
   return out
 }
 
 function Moments() {
   const db = useDb()
-  const feed = useMemo(() => buildFeed(db), [db.trips, db.meId, db.blocks])
+  const nav = useNav()
+  const [mode, setModeState] = useState(() => sessionStorage.getItem('tabiyui-feed') || 'foryou')
+  const setMode = (m) => { setModeState(m); sessionStorage.setItem('tabiyui-feed', m) }
+  const list = useRef(null)
+  // The order is worked out when the feed opens or something new is posted, not on every like,
+  // so the feed doesn't jump around under your thumb.
+  const nPosts = Object.keys(db.posts || {}).length
+  const feed = useMemo(() => buildFeed(db, mode), [mode, db.meId, nPosts, db.trips, db.blocks, mode === 'following' && db.follows])
   const [muted, setMuted] = useState(true)
   return (
-    <div className="reels" role="feed" aria-label="Travel moments">
-      {feed.map((item) => (
-        <section key={item.id} className="reel">
-          {item.kind === 'album' && <AlbumReel trip={item.trip} db={db} muted={muted} setMuted={setMuted} />}
-          {item.kind === 'open' && <OpenTripReel trip={item.trip} db={db} />}
-          {item.kind === 'spot' && <SpotReel trip={item.trip} db={db} />}
-        </section>
-      ))}
-      <section className="reel reel-end">
-        <div className="reel-end-inner">
-          <Sparkles size={26} />
-          <h2>You're all caught up</h2>
-          <p>New moments land here as crews travel. Got your own? Add them to your trip's album.</p>
+    <>
+      <div className="feed-switch">
+        <div className="feed-modes" role="tablist" aria-label="Feed">
+          <button role="tab" aria-selected={mode === 'foryou'} className={cn(mode === 'foryou' && 'on')} onClick={() => setMode('foryou')}>For you</button>
+          <button role="tab" aria-selected={mode === 'following'} className={cn(mode === 'following' && 'on')} onClick={() => setMode('following')}>Following</button>
         </div>
-      </section>
-    </div>
+        <Button size="sm" className="feed-post" onClick={nav.openComposer}><Plus size={15} />Post</Button>
+      </div>
+      <div className="reels" role="feed" aria-label="Travel moments" ref={list} key={mode}>
+        {feed.map((item) => (
+          <section key={item.id} className="reel">
+            {item.kind === 'post' && <PostReel postId={item.postId} muted={muted} setMuted={setMuted} />}
+            {item.kind === 'album' && <AlbumReel trip={item.trip} db={db} muted={muted} setMuted={setMuted} />}
+            {item.kind === 'open' && <OpenTripReel trip={item.trip} db={db} />}
+            {item.kind === 'spot' && <SpotReel trip={item.trip} db={db} />}
+          </section>
+        ))}
+        {mode === 'following' && !feed.length ? (
+          <section className="reel reel-end">
+            <div className="reel-end-inner">
+              <UserPlus size={26} />
+              <h2>Nothing here yet</h2>
+              <p>Follow travelers to see their videos and trip moments here.</p>
+              <Button onClick={() => nav.openExplore('people')}>Find people to follow</Button>
+            </div>
+          </section>
+        ) : (
+          <section className="reel reel-end">
+            <div className="reel-end-inner">
+              <Sparkles size={26} />
+              <h2>You're all caught up</h2>
+              <p>Been somewhere good? Share a video or photos and help people pick their next trip.</p>
+              <Button onClick={nav.openComposer}><Plus size={16} />Post a video</Button>
+            </div>
+          </section>
+        )}
+      </div>
+    </>
   )
-}
-
-// Plays a video only while it's on screen.
-function useInView(ref, threshold = 0.6) {
-  const [inView, setInView] = useState(false)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting && e.intersectionRatio >= threshold), { threshold: [0, threshold, 1] })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [])
-  return inView
-}
-
-function ReelVideo({ item, active, muted }) {
-  const v = useRef(null)
-  useEffect(() => {
-    const el = v.current
-    if (!el) return
-    el.muted = muted
-    if (active) el.play?.().catch(() => {}); else el.pause?.()
-  }, [active, muted, v.current])
-  return <MediaView item={item} className="reel-media" videoRef={v} muted={muted} />
 }
 
 function AlbumReel({ trip, db, muted, setMuted }) {

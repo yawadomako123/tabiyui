@@ -1,13 +1,14 @@
-// A traveler's public profile: who they are, trips they're hosting, and albums from past trips.
+// A traveler's public profile: who they are, their posts, albums from past trips, and trips they're hosting.
 import { useState } from 'react'
-import { MapPin, ArrowLeft, CalendarDays, Images, Plane, Ban } from 'lucide-react'
+import { MapPin, ArrowLeft, CalendarDays, Images, Plane, Ban, Clapperboard, Plus } from 'lucide-react'
 import { Avatar, Button, Empty, Flag, VibeChips } from '../components/ui.jsx'
 import { Verified, FollowButton, MoreMenu, useSafetyMenu } from '../components/kit.jsx'
 import { PhotoGrid } from '../components/Album.jsx'
+import { PostGrid } from '../components/Posts.jsx'
 import { Badges, ReviewSummary } from '../components/Reviews.jsx'
 import { Cover, fmtDates } from '../components/bits.jsx'
 import { useNav } from '../nav.js'
-import { useDb, followersOf, followingOf, isPast, isBlockedPair, unblockUser, blockedBy } from '../store.js'
+import { useDb, followersOf, followingOf, isPast, isBlockedPair, unblockUser, blockedBy, postsOf } from '../store.js'
 
 export function ProfileView({ userId, actions, back }) {
   const db = useDb()
@@ -15,7 +16,7 @@ export function ProfileView({ userId, actions, back }) {
   const user = db.users[userId]
   const self = userId === db.meId
   const safety = useSafetyMenu(user)
-  const [tab, setTab] = useState('albums')
+  const [tab, setTab] = useState('posts')
 
   if (!user) return <div className="page page-narrow"><Empty icon={MapPin} title="Traveler not found" /></div>
   if (!self && isBlockedPair(db.meId, userId, db)) {
@@ -36,6 +37,7 @@ export function ProfileView({ userId, actions, back }) {
   const withPhotos = past.filter((t) => t.photos?.length)
   const countries = new Set(trips.map((t) => t.country)).size
   const followers = followersOf(userId, db).length, following = followingOf(userId, db).length
+  const posts = postsOf(userId, db)
 
   return (
     <div className="page page-narrow">
@@ -67,9 +69,16 @@ export function ProfileView({ userId, actions, back }) {
       <ReviewSummary userId={userId} />
 
       <div className="tabs-list" role="tablist">
-        <button role="tab" aria-selected={tab === 'albums'} className={tab === 'albums' ? 'on' : ''} onClick={() => setTab('albums')}><Images size={14} />Trip albums <span className="count">{withPhotos.length}</span></button>
+        <button role="tab" aria-selected={tab === 'posts'} className={tab === 'posts' ? 'on' : ''} onClick={() => setTab('posts')}><Clapperboard size={14} />Posts <span className="count">{posts.length}</span></button>
+        <button role="tab" aria-selected={tab === 'albums'} className={tab === 'albums' ? 'on' : ''} onClick={() => setTab('albums')}><Images size={14} />Albums <span className="count">{withPhotos.length}</span></button>
         <button role="tab" aria-selected={tab === 'hosting'} className={tab === 'hosting' ? 'on' : ''} onClick={() => setTab('hosting')}><Plane size={14} />Hosting <span className="count">{upcoming.length}</span></button>
       </div>
+
+      {tab === 'posts' && (posts.length
+        ? <PostGrid posts={posts} onOpen={(k) => nav.openPost(posts[k].id, posts.map((p) => p.id))} />
+        : <Empty icon={Clapperboard} title="No posts yet" text={self ? 'Share a travel video or photos: a vlog, a great meal, a place to stay, a tip.' : `${user.name} hasn't posted anything yet.`}>
+            {self && <Button onClick={nav.openComposer}><Plus size={16} />Post a video</Button>}
+          </Empty>)}
 
       {tab === 'albums' && (withPhotos.length ? (
         <div className="album-list">

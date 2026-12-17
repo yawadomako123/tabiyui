@@ -2,7 +2,7 @@
 import { createContext, useContext } from 'react'
 
 export const NavContext = createContext({
-  go: () => {}, openChat: () => {}, openTrip: () => {}, openUser: () => {}, openAlbum: () => {}, openVisa: () => {}, postFromIdea: () => {}, postFromSample: () => {}, openIdeas: () => {}, openExplore: () => {}, openSwipe: () => {}, openUsage: () => {},
+  go: () => {}, openChat: () => {}, openTrip: () => {}, openUser: () => {}, openAlbum: () => {}, openVisa: () => {}, postFromIdea: () => {}, postFromSample: () => {}, openIdeas: () => {}, openExplore: () => {}, openSwipe: () => {}, openUsage: () => {}, openComposer: () => {}, openPost: () => {},
 })
 export const useNav = () => useContext(NavContext)
 
@@ -18,10 +18,10 @@ export async function shareLink({ title, text, url }) {
 
 // Invite links survive the Google sign-in redirect by waiting in sessionStorage.
 const PENDING = 'tabiyui-pending-link'
-// Also used for links from push notifications: ?chat=<tripId> and ?go=requests|alerts.
+// Also used for links from push notifications: ?chat=<tripId> and ?go=requests|alerts. Shared posts: ?post=<id>.
 export function readLink(search) {
   const p = new URLSearchParams(search)
-  const link = { trip: p.get('trip'), user: p.get('u'), chat: p.get('chat'), go: p.get('go') }
+  const link = { trip: p.get('trip'), user: p.get('u'), post: p.get('post'), chat: p.get('chat'), go: p.get('go') }
   return Object.values(link).some(Boolean) ? link : null
 }
 export function captureInvite() {

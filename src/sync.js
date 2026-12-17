@@ -13,7 +13,8 @@ export const toTrip = (r) => ({ ...r.data, id: r.id, ownerId: r.owner_id, member
 export const toRequest = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, userId: r.user_id, status: r.status })
 export const toMessage = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, userId: r.user_id })
 export const toReview = (r) => ({ ...r.data, id: r.id, tripId: r.trip_id, from: r.reviewer, to: r.reviewee })
-export const toComment = (r) => ({ id: r.id, tripId: r.trip_id, userId: r.user_id, text: r.text, replyTo: r.reply_to || null, createdAt: new Date(r.created_at).getTime() })
+export const toComment = (r) => ({ id: r.id, ...(r.post_id ? { postId: r.post_id } : { tripId: r.trip_id }), userId: r.user_id, text: r.text, replyTo: r.reply_to || null, createdAt: new Date(r.created_at).getTime() })
+export const toPost = (r) => ({ ...r.data, id: r.id, userId: r.user_id, createdAt: new Date(r.created_at).getTime() })
 export const toIdea = (r) => ({ ...r.data, id: r.id, userId: r.user_id, interested: [] })
 export const toCheckin = (r) => ({ ...r.data, id: r.id, userId: r.user_id, dueAt: new Date(r.due_at).getTime(), status: r.status, alerted: r.alerted })
 export const toNotification = (r) => ({ ...r.data, id: r.id, userId: r.user_id })
@@ -35,7 +36,7 @@ function withInterest(ideas, interest) {
 }
 
 export async function loadAll(meId) {
-  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews, ideas, interest, checkins, likes, comments] = await Promise.all([
+  const [profiles, vers, trips, reqs, msgs, notifs, follows, blocks, state, admin, reviews, ideas, interest, checkins, likes, comments, posts, postLikes, postComments] = await Promise.all([
     rows(supabase.from('profiles').select('*')),
     rows(supabase.from('verifications').select('*')),
     rows(supabase.from('trips').select('*')),
@@ -52,6 +53,9 @@ export async function loadAll(meId) {
     rows(supabase.from('checkins').select('*').eq('user_id', meId).eq('status', 'active')).catch(() => []),
     rows(supabase.from('likes').select('user_id,trip_id,photo_id')).catch(() => []),
     rows(supabase.from('comments').select('*').order('created_at', { ascending: false }).limit(3000)).catch(() => []),
+    rows(supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(1000)).catch(() => []),
+    rows(supabase.from('post_likes').select('user_id,post_id')).catch(() => []),
+    rows(supabase.from('post_comments').select('*').order('created_at', { ascending: false }).limit(5000)).catch(() => []),
   ])
   const isAdmin = admin.length > 0
   const reports = isAdmin ? await rows(supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(200)) : []
@@ -63,6 +67,8 @@ export async function loadAll(meId) {
   for (const b of blocks) (block[b.blocker] ||= []).push(b.blocked)
   const like = {}
   for (const l of likes) (like[l.trip_id + '|' + l.photo_id] ||= []).push(l.user_id)
+  const postLike = {}
+  for (const l of postLikes) (postLike[l.post_id] ||= []).push(l.user_id)
   return {
     users,
     verifications: Object.fromEntries(vers.map((r) => [r.user_id, toVerification(r)])),
@@ -71,7 +77,8 @@ export async function loadAll(meId) {
     messages: Object.fromEntries(msgs.map((r) => [r.id, toMessage(r)])),
     notifications: notifs.map(toNotification),
     follows: follow, blocks: block, likes: like,
-    comments: Object.fromEntries(comments.map((r) => [r.id, toComment(r)])),
+    comments: Object.fromEntries([...comments, ...postComments].map((r) => [r.id, toComment(r)])),
+    posts: Object.fromEntries(posts.map((r) => [r.id, toPost(r)])), postLikes: postLike,
     reviews: Object.fromEntries(reviews.map((r) => [r.id, toReview(r)])),
     ideas: withInterest(ideas, interest),
     checkins: Object.fromEntries(checkins.map((r) => [r.id, toCheckin(r)])),
@@ -182,9 +189,37 @@ export function syncOut(prev, next, meId) {
 
   if (prev.comments !== next.comments) {
     for (const [id, c] of Object.entries(next.comments || {})) {
-      if (!prev.comments?.[id] && c.userId === meId) run('comment', () => supabase.from('comments').insert({ id, trip_id: c.tripId, user_id: meId, text: c.text, reply_to: c.replyTo }))
+      if (prev.comments?.[id] || c.userId !== meId) continue
+      if (c.postId) run('comment', () => supabase.from('post_comments').insert({ id, post_id: c.postId, user_id: meId, text: c.text, reply_to: c.replyTo }))
+      else run('comment', () => supabase.from('comments').insert({ id, trip_id: c.tripId, user_id: meId, text: c.text, reply_to: c.replyTo }))
     }
-    for (const id of Object.keys(prev.comments || {})) if (!next.comments?.[id]) run('delete comment', () => supabase.from('comments').delete().eq('id', id))
+    for (const [id, c] of Object.entries(prev.comments || {})) {
+      // A deleted post takes its comments with it in the database.
+      if (next.comments?.[id] || (c.postId && !next.posts?.[c.postId])) continue
+      run('delete comment', () => supabase.from(c.postId ? 'post_comments' : 'comments').delete().eq('id', id))
+    }
+  }
+
+  if (prev.posts !== next.posts) {
+    for (const [id, p] of Object.entries(next.posts || {})) {
+      if (prev.posts?.[id] || p.userId !== meId) continue
+      const { id: _, userId, createdAt, ...data } = p
+      run('post', () => supabase.from('posts').insert({ id, user_id: meId, data }))
+    }
+    for (const [id, p] of Object.entries(prev.posts || {})) {
+      if (next.posts?.[id]) continue
+      run('delete post', () => supabase.from('posts').delete().eq('id', id))
+      // Take the files down too (only your own; the safety team's deletes leave them).
+      const paths = p.userId === meId ? p.media.flatMap((m) => [m.mediaId, m.poster]).filter((x) => x?.startsWith('sb:')).map((x) => x.slice(3)) : []
+      if (paths.length) supabase.storage.from('media').remove(paths).catch(() => {})
+    }
+  }
+
+  if (prev.postLikes !== next.postLikes) {
+    const keys = (o) => new Set(Object.entries(o || {}).flatMap(([k, ids]) => ids.includes(meId) ? [k] : []))
+    const a = keys(prev.postLikes), b = keys(next.postLikes)
+    for (const k of b) if (!a.has(k)) run('like', () => supabase.from('post_likes').insert({ user_id: meId, post_id: k }))
+    for (const k of a) if (!b.has(k) && next.posts?.[k]) run('unlike', () => supabase.from('post_likes').delete().match({ user_id: meId, post_id: k }))
   }
 
   if (prev.likes !== next.likes) {
@@ -253,7 +288,7 @@ export function syncOut(prev, next, meId) {
 export const reviewRemote = (userId, approve, note) => run('review', () => supabase.rpc('review_verification', { p_user: userId, p_approve: approve, p_note: note }))
 
 // ---------- live updates ----------
-const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews', 'ideas', 'idea_interest', 'likes', 'comments']
+const TABLES = ['profiles', 'verifications', 'trips', 'requests', 'messages', 'follows', 'blocks', 'reviews', 'ideas', 'idea_interest', 'likes', 'comments', 'posts', 'post_likes', 'post_comments']
 export function subscribe(meId, onChange) {
   const ch = supabase.channel('tabiyui-' + meId)
   for (const table of TABLES) ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => onChange(table, p))

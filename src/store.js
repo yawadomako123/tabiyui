@@ -7,7 +7,7 @@ import { resumePush, pushActive } from './push.js'
 import { playChime } from './sounds.js'
 import { seedDb, NEW_TRIP_IDEAS } from './seed.js'
 import { loadAll, loadTripMessages, syncOut, subscribe, reviewRemote, setErrorHandler,
-  toUser, toTrip, toRequest, toMessage, toNotification, toVerification, toReview, toIdea, toCheckin, toComment } from './sync.js'
+  toUser, toTrip, toRequest, toMessage, toNotification, toVerification, toReview, toIdea, toCheckin, toComment, toPost } from './sync.js'
 import { closestInTrip } from './geo.js'
 import { COVERS, APP_NAME, countryName } from './config.js'
 
@@ -56,7 +56,7 @@ function commit() {
 
 const emptyDb = () => ({
   version: 3, meId: null, users: {}, trips: {}, requests: {}, swipes: {}, messages: {}, reads: {}, events: [],
-  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas: {}, checkins: {}, likes: {}, comments: {},
+  notifications: [], follows: {}, saved: {}, blocks: {}, reports: [], verifications: {}, flags: {}, reviews: {}, ideas: {}, checkins: {}, likes: {}, comments: {}, posts: {}, postLikes: {},
 })
 
 let lastLimitToast = 0
@@ -164,6 +164,18 @@ function applyRemote(table, { eventType, new: row, old }) {
       const c = toComment(row)
       put('comments', c.id, c)
     }
+  } else if (table === 'posts') {
+    if (gone) del('posts', old.id)
+    else put('posts', row.id, toPost(row))
+  } else if (table === 'post_likes') {
+    const r = gone ? old : row
+    for (const d of [db, shadow]) {
+      const list = ((d.postLikes || {})[r.post_id] || []).filter((x) => x !== r.user_id)
+      d.postLikes = { ...d.postLikes, [r.post_id]: gone ? list : [...list, r.user_id] }
+    }
+  } else if (table === 'post_comments') {
+    if (gone) del('comments', old.id)
+    else { const c = toComment(row); put('comments', c.id, c) }
   } else if (table === 'reviews') {
     if (gone) del('reviews', old.id)
     else put('reviews', row.id, toReview(row))
@@ -465,9 +477,13 @@ export function toggleLike(tripId, photoId) {
 // ---------- moments: comments on a finished trip's album ----------
 export const COMMENT_MAX = 500
 export const commentsOf = (tripId, d = db) => Object.values(d.comments || {})
-  .filter((c) => c.tripId === tripId && !isBlockedPair(d.meId, c.userId, d)).sort((a, b) => a.createdAt - b.createdAt)
-export const canDeleteComment = (c, d = db) => c.userId === d.meId || d.trips[c.tripId]?.ownerId === d.meId || !!d.isAdmin
+  .filter((c) => c.tripId === tripId && !c.postId && !isBlockedPair(d.meId, c.userId, d)).sort((a, b) => a.createdAt - b.createdAt)
+export const postCommentsOf = (postId, d = db) => Object.values(d.comments || {})
+  .filter((c) => c.postId === postId && !isBlockedPair(d.meId, c.userId, d)).sort((a, b) => a.createdAt - b.createdAt)
+export const canDeleteComment = (c, d = db) => c.userId === d.meId || !!d.isAdmin
+  || (c.postId ? d.posts?.[c.postId]?.userId === d.meId : d.trips[c.tripId]?.ownerId === d.meId)
 export function addComment(tripId, text, replyTo) {
+  if (tripId?.postId) return addPostComment(tripId.postId, text, replyTo)
   const trip = db.trips[tripId]
   const body = (text || '').trim().slice(0, COMMENT_MAX)
   if (!trip || !body) return null
@@ -495,6 +511,67 @@ export function deleteComment(id) {
   delete next[id]
   db.comments = next
   commit()
+}
+
+// ---------- posts: travel videos and photos anyone can share ----------
+// post = { id, userId, media: [{ type: 'video'|'photo', mediaId | src, poster | posterSrc, duration }],
+//          caption, topic, place: { destination, country, lat, lon } | null, createdAt }
+export const POST_TOPICS = [
+  { id: 'vlog', label: 'Vlog' }, { id: 'food', label: 'Food' }, { id: 'stays', label: 'Stays' }, { id: 'tips', label: 'Tips' },
+  { id: 'gems', label: 'Hidden gems' }, { id: 'budget', label: 'Budget' }, { id: 'nightlife', label: 'Nightlife' }, { id: 'nature', label: 'Nature' },
+]
+export const POST_CAPTION_MAX = 500
+export const POST_PHOTOS_MAX = 10
+export const postsOf = (userId, d = db) => Object.values(d.posts || {}).filter((p) => p.userId === userId).sort((a, b) => b.createdAt - a.createdAt)
+export const visiblePosts = (d = db) => Object.values(d.posts || {}).filter((p) => d.users[p.userId] && !isBlockedPair(d.meId, p.userId, d))
+export const postLikesOf = (postId, d = db) => d.postLikes?.[postId] || []
+export const postLikedByMe = (postId, d = db) => postLikesOf(postId, d).includes(d.meId)
+export function togglePostLike(postId) {
+  const post = db.posts?.[postId]
+  if (!post) return false
+  const list = postLikesOf(postId), on = !list.includes(db.meId)
+  db.postLikes = { ...db.postLikes, [postId]: on ? [...list, db.meId] : list.filter((x) => x !== db.meId) }
+  if (on && post.userId !== db.meId && !isBlockedPair(db.meId, post.userId)) {
+    notify(post.userId, { type: 'like', fromId: db.meId, postId, text: `${me().name} liked your ${post.media[0]?.type === 'video' ? 'video' : 'post'}${post.place ? ` from ${post.place.destination}` : ''}` })
+  }
+  commit()
+  return on
+}
+export function createPost({ media, caption, topic, place }) {
+  if (!media?.length) return null
+  const post = { id: 'po_' + uid(), userId: db.meId, media: media.slice(0, POST_PHOTOS_MAX), caption: (caption || '').trim().slice(0, POST_CAPTION_MAX), topic: topic || null, place: place || null, createdAt: now() }
+  db.posts = { ...db.posts, [post.id]: post }
+  // Demo: people react to a new post after a little while.
+  if (!remoteId) {
+    const bots = shuffle(Object.values(db.users).filter((u) => u.isBot)).slice(0, 3)
+    bots.forEach((b, k) => schedule(now() + rand(4000, 9000) + k * 2500, 'botPostLike', { postId: post.id, userId: b.id }))
+  }
+  commit()
+  return post
+}
+export function deletePost(postId) {
+  const post = db.posts?.[postId]
+  if (!post || (post.userId !== db.meId && !db.isAdmin)) return
+  const next = { ...db.posts }
+  delete next[postId]
+  db.posts = next
+  db.comments = Object.fromEntries(Object.entries(db.comments || {}).filter(([, c]) => c.postId !== postId))
+  commit()
+}
+function addPostComment(postId, text, replyTo) {
+  const post = db.posts?.[postId]
+  const body = (text || '').trim().slice(0, COMMENT_MAX)
+  if (!post || !body) return null
+  const c = { id: 'cm_' + uid(), postId, userId: db.meId, text: body, replyTo: replyTo || null, createdAt: now() }
+  db.comments = { ...db.comments, [c.id]: c }
+  const parent = replyTo && db.comments[replyTo]
+  const to = new Set([post.userId, parent?.userId].filter((id) => id && id !== db.meId && !isBlockedPair(db.meId, id)))
+  for (const id of to) {
+    const what = parent?.userId === id ? 'replied to your comment' : 'commented on your post'
+    notify(id, { type: 'comment', fromId: db.meId, postId, text: `${me().name} ${what}: ${body.slice(0, 80)}` })
+  }
+  commit()
+  return c
 }
 
 // ---------- follows & saves ----------
@@ -1093,6 +1170,14 @@ function processEvents() {
         const c = { id: 'cm_' + uid(), tripId, userId, text: pick(['Best trip ever, honestly', 'Take me back 😭', 'You have to go, trust me', 'That sunset was unreal', 'Already planning the next one. Want in?', 'Haha this crew was the best']), replyTo: e.payload.replyTo, createdAt: now() }
         db.comments = { ...db.comments, [c.id]: c }
         notify(db.meId, { type: 'comment', fromId: userId, tripId, text: `${db.users[userId].name} replied to your comment: ${c.text}` })
+      }
+      continue
+    }
+    if (e.type === 'botPostLike') {
+      const post = db.posts?.[e.payload.postId], list = postLikesOf(e.payload.postId)
+      if (post && !list.includes(userId)) {
+        db.postLikes = { ...db.postLikes, [post.id]: [...list, userId] }
+        notify(db.meId, { type: 'like', fromId: userId, postId: post.id, text: `${db.users[userId].name} liked your ${post.media[0]?.type === 'video' ? 'video' : 'post'}${post.place ? ` from ${post.place.destination}` : ''}` })
       }
       continue
     }

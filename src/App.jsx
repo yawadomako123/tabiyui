@@ -28,6 +28,7 @@ import Profile from './screens/Profile.jsx'
 import UserProfile from './screens/UserProfile.jsx'
 import Notifications from './screens/Notifications.jsx'
 import Admin from './screens/Admin.jsx'
+import { CreateSheet, PostComposer, PostViewer } from './components/Posts.jsx'
 
 const TOAST_ICONS = { send: Send, check: Check, users: Users, x: X, rocket: Rocket, trash: Trash2, info: Info, message: MessageCircle, shield: ShieldCheck, link: Link2, bell: Bell }
 
@@ -105,6 +106,9 @@ function Shell({ authUser, theme, toggleTheme }) {
   const [fromSample, setFromSample] = useState(null)
   const [screenKey, setScreenKey] = useState(0) // bumped to reopen Explore or Swipe at a given view or search
   const [welcome, setWelcome] = useState(() => !welcomeSeen(db.meId))
+  const [creating, setCreating] = useState(false) // the + button's "what do you want to share?"
+  const [composing, setComposing] = useState(false)
+  const [postView, setPostView] = useState(null) // { ids, index }
   const meUser = db.users[db.meId]
   const pending = pendingCount(db)
   const unread = unreadTotal(db)
@@ -132,6 +136,8 @@ function Shell({ authUser, theme, toggleTheme }) {
     openExplore: (view = 'moments') => { sessionStorage.setItem('tabiyui-explore-view', view); setSheetTrip(null); setAlbum(null); setScreenKey((k) => k + 1); go('explore') },
     openIdeas: () => { sessionStorage.setItem('tabiyui-explore-view', 'ideas'); setSheetTrip(null); setScreenKey((k) => k + 1); go('explore') },
     openUsage: () => { setSheetTrip(null); setAlbum(null); go('usage') },
+    openComposer: () => { setCreating(false); setComposing(true) },
+    openPost: (id, ids) => { setSheetTrip(null); setAlbum(null); const list = ids || [id]; setPostView({ ids: list, index: Math.max(0, list.indexOf(id)) }) },
     openSwipe: (q = '') => { if (q) sessionStorage.setItem('tabiyui-swipe-q', q); setSheetTrip(null); setAlbum(null); setScreenKey((k) => k + 1); go('discover') },
   }), [db.meId])
 
@@ -143,6 +149,7 @@ function Shell({ authUser, theme, toggleTheme }) {
     if (link.chat) return db.trips[link.chat]?.members.includes(db.meId) ? nav.openChat(link.chat) : nav.openTrip(link.chat)
     if (link.trip) return nav.openTrip(link.trip)
     if (link.user) return nav.openUser(link.user)
+    if (link.post) return nav.openPost(link.post)
     if (link.go === 'requests') return goRequests()
     if (link.go === 'alerts') return go('alerts')
     if (link.go === 'visa') return nav.openVisa()
@@ -166,7 +173,7 @@ function Shell({ authUser, theme, toggleTheme }) {
   const items = [
     { id: 'discover', label: 'Swipe', icon: Layers },
     { id: 'explore', label: 'Explore', icon: Compass },
-    { id: 'post', label: 'Post a trip', short: 'Post', icon: Plus, primary: true },
+    { id: 'post', label: 'Create', short: 'Post', icon: Plus, primary: true },
     { id: 'trips', label: 'My trips', short: 'Trips', icon: Luggage, badge: pending },
     { id: 'chats', label: 'Chats', icon: MessageCircle, badge: unread },
   ]
@@ -178,7 +185,7 @@ function Shell({ authUser, theme, toggleTheme }) {
           <div className="brand"><Logo size={30} /><span>{APP_NAME}</span></div>
           <nav className="side-nav">
             {items.map((n) => (
-              <button key={n.id} className={cn('side-item', tab === n.id && 'on', n.primary && 'side-primary')} onClick={() => go(n.id)}>
+              <button key={n.id} className={cn('side-item', tab === n.id && 'on', n.primary && 'side-primary')} onClick={() => (n.primary ? setCreating(true) : go(n.id))}>
                 <n.icon size={18} />{n.label}
                 {n.badge > 0 && <span className="dot-count">{n.badge}</span>}
               </button>
@@ -226,7 +233,7 @@ function Shell({ authUser, theme, toggleTheme }) {
 
         <nav className="bottom-nav">
           {items.map((n) => (
-            <button key={n.id} className={cn('bn-item', tab === n.id && 'on', n.primary && 'bn-primary')} onClick={() => go(n.id)} aria-label={n.label}>
+            <button key={n.id} className={cn('bn-item', tab === n.id && 'on', n.primary && 'bn-primary')} onClick={() => (n.primary ? setCreating(true) : go(n.id))} aria-label={n.label}>
               <span className="bn-icon"><n.icon size={n.primary ? 22 : 20} />{n.badge > 0 && <span className="dot-count">{n.badge}</span>}</span>
               {!n.primary && <span className="bn-label">{n.short || n.label}</span>}
             </button>
@@ -235,6 +242,9 @@ function Shell({ authUser, theme, toggleTheme }) {
         {sheetTrip && <TripSheet tripId={sheetTrip} onClose={() => setSheetTrip(null)} />}
         {album && <AlbumModal tripId={album} onClose={() => setAlbum(null)} />}
         {visaOpen && <VisaExplorer user={meUser} onClose={() => setVisaOpen(false)} />}
+        {creating && <CreateSheet onClose={() => setCreating(false)} onPost={() => { setCreating(false); setComposing(true) }} onTrip={() => { setCreating(false); go('post') }} />}
+        {composing && <PostComposer onClose={() => setComposing(false)} onPosted={() => { setComposing(false); sessionStorage.setItem('tabiyui-feed', 'foryou'); nav.openExplore('moments') }} />}
+        {postView && <PostViewer key={postView.ids.join()} ids={postView.ids} index={postView.index} onClose={() => setPostView(null)} />}
         <CallScreen />
         {welcome && <Welcome userId={db.meId} onDone={() => setWelcome(false)} />}
         <Toasts />

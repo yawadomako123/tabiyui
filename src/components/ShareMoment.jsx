@@ -13,6 +13,27 @@ const W = 1080, H = 1920
 export const momentUrl = (trip) => `${location.origin}/?trip=${encodeURIComponent(trip.id)}`
 const momentText = (trip) => `${trip.members.length} travellers met on ${APP_NAME} and went to ${trip.destination} together. Find your own travel crew:`
 
+// What the story image and message say, for a trip album or a post.
+function subjectOf(trip, post, db) {
+  if (post) {
+    const by = db.users[post.userId]?.name || 'A traveler'
+    const where = post.place?.destination
+    return {
+      url: `${location.origin}/?post=${encodeURIComponent(post.id)}`,
+      text: `${by} shared ${where ? `a moment from ${where}` : 'a travel moment'} on ${APP_NAME}. Find your own travel crew:`,
+      title: where || 'Travel moment', country: post.place ? countryName(post.place.country) : '',
+      line: `Posted by ${by}`, caption: post.caption, file: where || 'moment',
+      note: `The link opens this post on ${APP_NAME}. People need to sign in to watch it.`,
+    }
+  }
+  return {
+    url: momentUrl(trip), text: momentText(trip), title: trip.destination, country: countryName(trip.country) || '',
+    line: `${new Date(trip.start + 'T00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} · ${trip.members.length} travelled together`,
+    caption: trip.description, file: trip.destination,
+    note: `The link opens this trip on ${APP_NAME}. People need to sign in to see the album.`,
+  }
+}
+
 async function loadBitmap(url) {
   if (!url) return null
   try {
@@ -36,7 +57,8 @@ function wrap(ctx, text, maxWidth, maxLines) {
 }
 
 // Draws a 9:16 story image for Instagram (and anywhere that takes a picture).
-export async function momentImage(trip, photo, db) {
+export async function momentImage(trip, photo, db, post) {
+  const sub = subjectOf(trip, post, db)
   const canvas = document.createElement('canvas')
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')
@@ -72,16 +94,15 @@ export async function momentImage(trip, photo, db) {
   ctx.textBaseline = 'alphabetic'
   let y = H - 470
   ctx.font = `600 40px ${font}`; ctx.fillStyle = 'rgba(255,255,255,.85)'
-  ctx.fillText(countryName(trip.country) || '', 80, y - 110)
+  ctx.fillText(sub.country, 80, y - 110)
   ctx.font = `800 120px ${font}`; ctx.fillStyle = '#fff'
-  const title = wrap(ctx, trip.destination, W - 160, 2)
+  const title = wrap(ctx, sub.title, W - 160, 2)
   y -= (title.length - 1) * 120
   title.forEach((l, k) => ctx.fillText(l, 80, y + k * 120))
   y += (title.length - 1) * 120 + 74
-  const when = new Date(trip.start + 'T00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
   ctx.font = `500 42px ${font}`; ctx.fillStyle = 'rgba(255,255,255,.9)'
-  ctx.fillText(`${when} · ${trip.members.length} travelled together`, 80, y)
-  const caption = photo?.caption || trip.description
+  ctx.fillText(sub.line, 80, y)
+  const caption = photo?.caption || sub.caption
   if (caption) {
     ctx.font = `400 40px ${font}`; ctx.fillStyle = 'rgba(255,255,255,.8)'
     wrap(ctx, caption, W - 160, 2).forEach((l, k) => ctx.fillText(l, 80, y + 70 + k * 52))
@@ -99,7 +120,7 @@ export async function momentImage(trip, photo, db) {
   ctx.fillText(location.host, 80, H - 50)
 
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9))
-  return new File([blob], `${APP_NAME}-${trip.destination.replace(/\W+/g, '-')}.jpg`, { type: 'image/jpeg' })
+  return new File([blob], `${APP_NAME}-${sub.file.replace(/\W+/g, '-')}.jpg`, { type: 'image/jpeg' })
 }
 
 const WhatsAppIcon = () => (
@@ -109,17 +130,17 @@ const InstagramIcon = () => (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" /></svg>
 )
 
-export function ShareMoment({ trip, photo, db, onClose }) {
+export function ShareMoment({ trip, post, photo, db, onClose }) {
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
-  const url = momentUrl(trip)
-  const text = momentText(trip)
+  const sub = subjectOf(trip, post, db)
+  const { url, text } = sub
 
   useEffect(() => {
     let alive = true, obj
-    momentImage(trip, photo, db).then((f) => { if (!alive) return; setFile(f); obj = URL.createObjectURL(f); setPreview(obj) }).catch(() => {})
+    momentImage(trip, photo, db, post).then((f) => { if (!alive) return; setFile(f); obj = URL.createObjectURL(f); setPreview(obj) }).catch(() => {})
     return () => { alive = false; if (obj) URL.revokeObjectURL(obj) }
-  }, [trip.id, photo?.id])
+  }, [trip?.id, post?.id, photo?.id])
 
   async function copyLink(quiet) {
     try { await navigator.clipboard.writeText(url); if (!quiet) toast('Link copied', 'check'); return true } catch { return false }
@@ -147,7 +168,7 @@ export function ShareMoment({ trip, photo, db, onClose }) {
   }
   function more() {
     const withFile = file && navigator.canShare?.({ files: [file] })
-    navigator.share(withFile ? { files: [file], text: `${text} ${url}` } : { title: `${trip.destination} on ${APP_NAME}`, text, url })
+    navigator.share(withFile ? { files: [file], text: `${text} ${url}` } : { title: `${sub.title} on ${APP_NAME}`, text, url })
       .then(onClose)
       .catch((e) => { if (e?.name !== 'AbortError') copyLink() })
   }
@@ -155,7 +176,7 @@ export function ShareMoment({ trip, photo, db, onClose }) {
   return (
     <Modal title="Share this moment" onClose={onClose} className="share-modal">
       <div className="share-preview">
-        {preview ? <img src={preview} alt={`Story image of ${trip.destination}`} /> : <LogoLoader size={36} inline />}
+        {preview ? <img src={preview} alt={`Story image of ${sub.title}`} /> : <LogoLoader size={36} inline />}
       </div>
       <div className="share-grid">
         <button className="share-opt wa" onClick={whatsapp}><span><WhatsAppIcon /></span>WhatsApp</button>
@@ -165,7 +186,7 @@ export function ShareMoment({ trip, photo, db, onClose }) {
           : <button className="share-opt" onClick={() => file && save()} disabled={!file}><span><Download size={22} /></span>Save image</button>}
         <button className="share-opt" onClick={() => copyLink().then((ok) => ok && onClose())}><span><Link2 size={22} /></span>Copy link</button>
       </div>
-      <p className="muted xsmall share-note">The link opens this trip on {APP_NAME}. People need to sign in to see the album.</p>
+      <p className="muted xsmall share-note">{sub.note}</p>
     </Modal>
   )
 }

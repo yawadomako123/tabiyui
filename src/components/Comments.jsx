@@ -1,11 +1,11 @@
-// Comments on a moment (a finished trip's album). Opens as a sheet from the Explore feed and from
+// Comments on a moment (a finished trip's album, or a post). Opens as a sheet from the Explore feed and from
 // stories. Anyone signed in can comment; you can delete your own, and the host can remove any on their trip.
 import { useEffect, useRef, useState } from 'react'
 import { Send, Trash2, Flag as FlagIcon, CornerDownRight, X, MessageCircle } from 'lucide-react'
 import { Modal, ReportDialog, Verified } from './kit.jsx'
 import { Avatar, cn } from './ui.jsx'
 import { useNav } from '../nav.js'
-import { useDb, commentsOf, addComment, deleteComment, canDeleteComment, COMMENT_MAX, toast } from '../store.js'
+import { useDb, commentsOf, postCommentsOf, addComment, deleteComment, canDeleteComment, COMMENT_MAX, toast } from '../store.js'
 
 function ago(t) {
   const s = Math.max(0, (Date.now() - t) / 1000)
@@ -16,10 +16,11 @@ function ago(t) {
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
-export function CommentsSheet({ trip, onClose }) {
+export function CommentsSheet({ trip, post, onClose }) {
   const db = useDb()
   const nav = useNav()
-  const list = commentsOf(trip.id, db)
+  const list = post ? postCommentsOf(post.id, db) : commentsOf(trip.id, db)
+  const tagOf = (userId) => post ? (userId === post.userId ? 'Author' : null) : trip.members.includes(userId) ? (userId === trip.ownerId ? 'Host' : 'Crew') : null
   const [text, setText] = useState('')
   const [replyTo, setReplyTo] = useState(null)
   const [reporting, setReporting] = useState(null)
@@ -43,7 +44,7 @@ export function CommentsSheet({ trip, onClose }) {
     if (!text.trim()) return
     // Replies attach to the top comment so threads stay one level deep.
     const parent = replyTo && (byId[replyTo]?.replyTo && byId[byId[replyTo].replyTo] ? byId[replyTo].replyTo : replyTo)
-    if (addComment(trip.id, text, parent)) { setText(''); setReplyTo(null) }
+    if (addComment(post ? { postId: post.id } : trip.id, text, parent)) { setText(''); setReplyTo(null) }
   }
   function reply(c) {
     setReplyTo(c.id)
@@ -67,7 +68,7 @@ export function CommentsSheet({ trip, onClose }) {
         <div className="cmt-body">
           <p className="cmt-head">
             <button className="cmt-name" onClick={() => openUser(c.userId)}>{u?.name || 'Traveler'}<Verified user={u} size={12} /></button>
-            {trip.members.includes(c.userId) && <span className="cmt-tag">{c.userId === trip.ownerId ? 'Host' : 'Crew'}</span>}
+            {tagOf(c.userId) && <span className="cmt-tag">{tagOf(c.userId)}</span>}
             <span className="muted xsmall">{ago(c.createdAt)}</span>
           </p>
           <p className="cmt-text">{c.text}</p>
@@ -96,7 +97,7 @@ export function CommentsSheet({ trip, onClose }) {
             )}
             <div className="cmt-input">
               <Avatar user={db.users[db.meId]} size={30} />
-              <input ref={input} value={text} onChange={(e) => setText(e.target.value.slice(0, COMMENT_MAX))} placeholder={`Say something about ${trip.destination}…`} aria-label="Write a comment" enterKeyHint="send" />
+              <input ref={input} value={text} onChange={(e) => setText(e.target.value.slice(0, COMMENT_MAX))} placeholder={post ? (post.place ? `Ask about ${post.place.destination}…` : 'Add a comment…') : `Say something about ${trip.destination}…`} aria-label="Write a comment" enterKeyHint="send" />
               <button className="icon-btn cmt-send" disabled={!text.trim()} aria-label="Post comment"><Send size={18} /></button>
             </div>
           </form>
@@ -114,7 +115,7 @@ export function CommentsSheet({ trip, onClose }) {
           <div className="cmt-empty">
             <MessageCircle size={30} />
             <p><b>No comments yet</b></p>
-            <p className="muted small">Ask the crew how it was, or what you shouldn't miss.</p>
+            <p className="muted small">{post ? 'Be the first. Ask what it cost, where it is, or what not to miss.' : "Ask the crew how it was, or what you shouldn't miss."}</p>
           </div>
         )}
       </Modal>

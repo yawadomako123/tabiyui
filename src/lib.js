@@ -19,15 +19,16 @@ export function readImage(file, maxW = 800, maxH = 800) {
 // Resolves { blob, poster (jpeg data URL), duration } or rejects with a message for the person.
 export const MAX_VIDEO_SECONDS = 60
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024
-export function readVideo(file) {
+export const MAX_POST_VIDEO_SECONDS = 180
+export function readVideo(file, maxSeconds = MAX_VIDEO_SECONDS) {
   return new Promise((resolve, reject) => {
-    if (file.size > MAX_VIDEO_BYTES) return reject(new Error('That video is over 50 MB. Trim it or pick a shorter clip.'))
+    if (file.size > MAX_VIDEO_BYTES) return reject(new Error('That video is over 50 MB. Trim it, or export it at 720p from your phone\'s editor.'))
     const v = document.createElement('video')
     v.preload = 'metadata'; v.muted = true; v.playsInline = true
     const url = URL.createObjectURL(file)
     const done = (fn) => { URL.revokeObjectURL(url); fn() }
     v.onloadedmetadata = () => {
-      if (v.duration > MAX_VIDEO_SECONDS + 0.5) return done(() => reject(new Error(`Videos can be up to ${MAX_VIDEO_SECONDS} seconds. Trim it on your phone first.`)))
+      if (v.duration > maxSeconds + 0.5) return done(() => reject(new Error(maxSeconds >= 120 ? `Videos can be up to ${maxSeconds / 60} minutes. Trim it on your phone first.` : `Videos can be up to ${maxSeconds} seconds. Trim it on your phone first.`)))
       v.currentTime = Math.min(1, v.duration / 3)
     }
     v.onseeked = () => {
